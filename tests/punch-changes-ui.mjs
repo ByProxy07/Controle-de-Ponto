@@ -85,7 +85,10 @@ try{
  assert.equal(await ownArticle.getByRole('button',{name:'Aprovar alteração'}).count(),0);
  await admin.getByRole('button',{name:'Marcações',exact:true}).click();
  const ownRow=admin.getByRole('row').filter({hasText:'Coordenador Teste'});
- assert.equal(await ownRow.getByRole('button',{name:'Revisar',exact:true}).count(),0);
+ await ownRow.getByRole('button',{name:'Revisar',exact:true}).click();
+ await admin.getByRole('dialog').waitFor();
+ assert.equal(await admin.getByLabel('Colaborador',{exact:true}).last().inputValue(),users[0].id);
+ await admin.getByRole('dialog').getByRole('button',{name:'Voltar',exact:true}).click();
  const driver=await pageFor(users[2],true);
  await driver.locator('summary').filter({hasText:'Solicitar alteração de horário'}).click();
  await driver.getByLabel('Data da marcação').fill('2026-01-05');
@@ -104,5 +107,5 @@ try{
  await admin.getByText('Pedido recusado. A marcação foi mantida.').waitFor();
  assert.equal(entries[2].timestamp,'2026-01-05T11:00:00Z');
  assert.deepEqual(errors,[]);
- console.log('PASS: envio/reenvio, aprovação, espelho atualizado, recusa, isolamento do próprio admin e motorista em celular.');
+ console.log('PASS: envio/reenvio, aprovação, espelho atualizado, recusa, revisão direta do próprio admin e motorista em celular.');
 }finally{await browser?.close();server.kill();}

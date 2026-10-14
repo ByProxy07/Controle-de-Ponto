@@ -21,6 +21,7 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
     "20260921120000_secure_time_clock.sql",
     "20260923100000_driver_portal.sql",
     "20261007150000_punch_change_requests.sql",
+    "20261013203000_admin_own_adjustment.sql",
   ];
   for (const f of migrations)
     await db.exec(
@@ -95,13 +96,24 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
    const again=(await request(emp,fresh,'08:25')).rows[0];assert.equal(again.status,'pending');
    await review(admin,again.id,'rejected');
  });
- await t.test('administrador não aprova nem ajusta seu próprio ponto, outro aprova',async()=>{
+ await t.test('administrador ajusta o próprio ponto com motivo opcional e histórico; aprovação própria continua separada',async()=>{
    const r=(await request(admin,own)).rows[0];
    await assert.rejects(()=>review(admin,r.id));
-   for (const entryId of [own.id,null])
-     await reject(admin,"SELECT clock_adjust($1,$2,'2026-01-05T08:20-03:00','entry_1','Meu ajuste próprio',false)",[admin,entryId]);
-   await reject(admin,"SELECT clock_adjust($1,$2,NULL,NULL,'Meu cancelamento',true)",[admin,own.id]);
    await review(admin2,r.id);
+   await run(admin,"SELECT clock_adjust($1,$2,'2026-01-05T08:20-03:00','entry_1','',false)",[admin,own.id]);
+   const audit=(await db.query("SELECT * FROM audit_events WHERE entity_id=$1 AND actor_id=$2 AND action='adjust'",[own.id,admin])).rows;
+   assert.equal(audit.length,1);assert.equal(audit[0].reason,'');assert.equal(audit[0].subject_id,admin);
+   assert.equal(new Date(audit[0].before_data.timestamp).toISOString(),'2026-01-05T11:15:00.000Z');
+   assert.equal(new Date(audit[0].after_data.timestamp).toISOString(),'2026-01-05T11:20:00.000Z');
+   await reject(emp,"SELECT clock_adjust($1,$2,'2026-01-05T08:25-03:00','entry_1','Tentativa indevida',false)",[emp,entry.id]);
+   await reject(admin,"SELECT clock_adjust($1,NULL,'2026-01-05T08:10-03:00','exit_1','Ordem incorreta',false)",[admin]);
+   await reject(admin,"SELECT clock_adjust($1,NULL,'2099-01-05T08:30-03:00','exit_1','Horário futuro',false)",[admin]);
+   const added=(await run(admin,"SELECT * FROM clock_adjust($1,NULL,'2026-01-05T12:00-03:00','exit_1',NULL,false)",[admin])).rows[0];
+   await run(admin,"SELECT clock_adjust($1,$2,NULL,NULL,'ok',true)",[admin,added.id]);
+   assert.ok((await db.query('SELECT voided_at FROM time_entries WHERE id=$1',[added.id])).rows[0].voided_at);
+   await db.query('UPDATE profiles SET active=false WHERE id=$1',[admin]);
+   await reject(admin,"SELECT clock_adjust($1,$2,'2026-01-05T08:25-03:00','entry_1','Conta inativa',false)",[admin,own.id]);
+   await db.query('UPDATE profiles SET active=true WHERE id=$1',[admin]);
  });
  await t.test('motorista também pode solicitar correção',async()=>{
    const r=(await request(driver,dentry)).rows[0];await review(admin,r.id);
@@ -134,7 +146,7 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
  });
  await t.test('reaplicar migração preserva dados e permissões',async()=>{
    const count=(await db.query('SELECT count(*) AS n FROM punch_change_requests')).rows[0].n;
-   await db.exec(readFileSync(new URL('../supabase/migrations/20261007150000_punch_change_requests.sql',import.meta.url),'utf8'));
+   await db.exec(readFileSync(new URL('../supabase/migrations/20261013203000_admin_own_adjustment.sql',import.meta.url),'utf8'));
    assert.equal((await db.query('SELECT count(*) AS n FROM punch_change_requests')).rows[0].n,count);
    await reject(emp,"UPDATE punch_change_requests SET status='approved'");
  });

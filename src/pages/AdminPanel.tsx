@@ -131,7 +131,7 @@ export default function AdminPanel() {
         p_void: adjust.void,
       });
       setAdjust(null);
-      setNotice("Ajuste salvo com histórico e justificativa.");
+      setNotice("Ajuste salvo com histórico.");
       await load();
     } catch (e) {
       setError(errorMessage(e));
@@ -327,11 +327,11 @@ export default function AdminPanel() {
       {!loading && !error && tab === "entries" && (
         <section className="panel space-y-4">
           <Button
-            disabled={!people.some((p) => p.active && p.id !== profile.id)}
+            disabled={!people.some((p) => p.active)}
             onClick={() =>
               setAdjust({
                 entry: null,
-                user: people.find((p) => p.active && p.id !== profile.id)?.id ?? "",
+                user: people.find((p) => p.active)?.id ?? "",
                 date: dayKey(),
                 time: "08:00",
                 type: "entry_1",
@@ -340,10 +340,10 @@ export default function AdminPanel() {
               })
             }
           >
-            Adicionar marcação justificada
+            Adicionar marcação
           </Button>
           <p className="text-sm text-slate-500">
-            Correções preservam os valores anteriores. Cancelar desconsidera a
+            Você pode revisar também suas próprias marcações, com justificativa opcional. Correções preservam os valores anteriores. Cancelar desconsidera a
             marcação, mantendo o histórico.
           </p>
           <div className="overflow-x-auto">
@@ -401,8 +401,7 @@ export default function AdminPanel() {
                         )}
                       </td>
                       <td>
-                        {entry.user_id === profile.id && <p className="text-sm">Solicite em Meu ponto → Alterar horário.</p>}
-                        {!entry.voided_at && entry.user_id !== profile.id && (
+                        {!entry.voided_at && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -563,7 +562,7 @@ export default function AdminPanel() {
                 value={adjust.user}
                 onChange={(e) => setAdjust({ ...adjust, user: e.target.value })}
               >
-                {profiles.filter((p) => p.id !== profile.id && p.active).map((p) => (
+                {profiles.filter((p) => p.active).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -611,10 +610,8 @@ export default function AdminPanel() {
               </select>
             </label>
             <label className="field">
-              Justificativa obrigatória
+              Justificativa (opcional)
               <textarea
-                required
-                minLength={5}
                 maxLength={1000}
                 value={adjust.reason}
                 onChange={(e) =>
