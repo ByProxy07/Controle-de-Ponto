@@ -21,17 +21,6 @@ import {
   type PunchType,
 } from "@/lib/types";
 import { exportReport } from "@/lib/excelExport";
-interface Audit {
-  id: string;
-  actor_id: string | null;
-  subject_id: string | null;
-  action: string;
-  reason: string;
-  entity: string;
-  created_at: string;
-  before_data: Record<string, unknown> | null;
-  after_data: Record<string, unknown> | null;
-}
 interface Adjustment {
   entry: string | null;
   user: string;
@@ -51,7 +40,6 @@ export default function AdminPanel() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
-  const [audit, setAudit] = useState<Audit[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -64,24 +52,22 @@ export default function AdminPanel() {
     setLoading(true);
     setError("");
     try {
-      const [p, e, o, a] = await Promise.all([
+      const [p, e, o] = await Promise.all([
         readRows<Profile>("profiles"),
         readRows<TimeEntry>("time_entries", { month }),
         readRows<Occurrence>("occurrences"),
-        tab === "audit" ? readRows<Audit>("audit_events") : Promise.resolve([]),
       ]);
       if (version === generation.current) {
         setProfiles(p.sort((a, b) => a.name.localeCompare(b.name)));
         setEntries(e);
         setOccurrences(o);
-        setAudit(a);
       }
     } catch (e) {
       if (version === generation.current) setError(errorMessage(e));
     } finally {
       if (version === generation.current) setLoading(false);
     }
-  }, [month, tab]);
+  }, [month]);
   useEffect(() => {
     const counter = generation;
     void load();
@@ -131,7 +117,7 @@ export default function AdminPanel() {
         p_void: adjust.void,
       });
       setAdjust(null);
-      setNotice("Ajuste salvo com histórico.");
+      setNotice("Marcação salva.");
       await load();
     } catch (e) {
       setError(errorMessage(e));
@@ -197,9 +183,8 @@ export default function AdminPanel() {
           ["reports", "Relatórios"],
           ["entries", "Marcações"],
           ["people", "Colaboradores"],
-          ["occ", "Solicitações"],
-          ["changes", "Alterações de horário"],
-          ["audit", "Histórico de alterações"],
+          ["occ", "Ausências e documentos"],
+          ["changes", "Pedidos de ponto"],
         ].map(([key, label]) => (
           <Button
             key={key}
@@ -343,8 +328,7 @@ export default function AdminPanel() {
             Adicionar marcação
           </Button>
           <p className="text-sm text-slate-500">
-            Você pode revisar também suas próprias marcações, com justificativa opcional. Correções preservam os valores anteriores. Cancelar desconsidera a
-            marcação, mantendo o histórico.
+            Ajuste marcações da equipe ou suas próprias marcações. Justificativa opcional.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -497,45 +481,6 @@ export default function AdminPanel() {
           onRefresh={load}
         />
       )}
-      {!loading && !error && tab === "audit" && (
-        <section className="panel">
-          <h2 className="font-bold mb-4">Histórico · eventos do mês</h2>
-          <div className="space-y-3">
-            {audit
-              .filter(
-                (a) =>
-                  dayKey(a.created_at).startsWith(month) &&
-                  people.some((p) => p.id === a.subject_id),
-              )
-              .sort((a, b) => b.created_at.localeCompare(a.created_at))
-              .map((a) => (
-                <details key={a.id} className="border rounded-lg p-3">
-                  <summary className="cursor-pointer">
-                    {formatDate(a.created_at)} {formatTime(a.created_at)} ·{" "}
-                    {a.action} ·{" "}
-                    {profiles.find((p) => p.id === a.subject_id)?.name ??
-                      a.subject_id}
-                  </summary>
-                  <p>
-                    Responsável:{" "}
-                    {profiles.find((p) => p.id === a.actor_id)?.name ??
-                      a.actor_id ??
-                      "Operação administrativa"}
-                  </p>
-                  <p>Motivo: {a.reason}</p>
-                  <div className="grid md:grid-cols-2 gap-2 text-xs">
-                    <pre className="overflow-auto bg-slate-50 p-3">
-                      Antes: {JSON.stringify(a.before_data, null, 2)}
-                    </pre>
-                    <pre className="overflow-auto bg-slate-50 p-3">
-                      Depois: {JSON.stringify(a.after_data, null, 2)}
-                    </pre>
-                  </div>
-                </details>
-              ))}
-          </div>
-        </section>
-      )}
       {adjust && (
         <div
           className="fixed inset-0 bg-slate-950/60 z-[60] overflow-auto p-5 grid place-items-center"
@@ -628,11 +573,11 @@ export default function AdminPanel() {
                     setAdjust({ ...adjust, void: e.target.checked })
                   }
                 />
-                Cancelar esta marcação (preservar histórico)
+                Cancelar esta marcação
               </label>
             )}
             <div className="flex gap-3">
-              <Button disabled={busy}>Salvar com histórico</Button>
+              <Button disabled={busy}>Salvar</Button>
               <Button
                 type="button"
                 variant="secondary"

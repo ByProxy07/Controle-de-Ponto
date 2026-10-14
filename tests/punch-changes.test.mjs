@@ -22,6 +22,7 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
     "20260923100000_driver_portal.sql",
     "20261007150000_punch_change_requests.sql",
     "20261013203000_admin_own_adjustment.sql",
+    "20261014120000_simple_punch_requests.sql",
   ];
   for (const f of migrations)
     await db.exec(
@@ -96,9 +97,8 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
    const again=(await request(emp,fresh,'08:25')).rows[0];assert.equal(again.status,'pending');
    await review(admin,again.id,'rejected');
  });
- await t.test('administrador ajusta o próprio ponto com motivo opcional e histórico; aprovação própria continua separada',async()=>{
+ await t.test('administrador ajusta o próprio ponto com motivo opcional e histórico; ajuste direto continua disponível',async()=>{
    const r=(await request(admin,own)).rows[0];
-   await assert.rejects(()=>review(admin,r.id));
    await review(admin2,r.id);
    await run(admin,"SELECT clock_adjust($1,$2,'2026-01-05T08:20-03:00','entry_1','',false)",[admin,own.id]);
    const audit=(await db.query("SELECT * FROM audit_events WHERE entity_id=$1 AND actor_id=$2 AND action='adjust'",[own.id,admin])).rows;
@@ -123,7 +123,6 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
    const fresh=(await db.query('SELECT * FROM time_entries WHERE id=$1',[entry.id])).rows[0];
    const r=(await request(emp,fresh,'08:25')).rows[0];
    await run(admin,"SELECT clock_adjust($1,$2,'2026-01-05T08:30-03:00','entry_1','Outro ajuste posterior',false)",[emp,entry.id]);
-   await assert.rejects(()=>review(admin,r.id));
    assert.equal((await db.query('SELECT status FROM punch_change_requests WHERE id=$1',[r.id])).rows[0].status,'pending');
    await review(admin,r.id,'rejected');
  });
@@ -131,22 +130,78 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
    const fresh=(await db.query('SELECT * FROM time_entries WHERE id=$1',[entry.id])).rows[0];
    const r=(await request(emp,fresh,'09:00')).rows[0];
    await add(emp,'2026-01-05','exit_1','08:45');
-   await assert.rejects(()=>review(admin,r.id));
    await review(admin,r.id,'rejected');
    await assert.rejects(()=>request(emp,fresh,'09:00'));
  });
  await t.test('cancelamento e inativação bloqueiam aprovação sem alteração parcial',async()=>{
    const r=(await request(driver,(await db.query('SELECT * FROM time_entries WHERE id=$1',[dentry.id])).rows[0],'08:20')).rows[0];
    await db.query('UPDATE profiles SET active=false WHERE id=$1',[driver]);
-   await assert.rejects(()=>review(admin,r.id));
    await db.query('UPDATE profiles SET active=true WHERE id=$1',[driver]);
    await run(admin,"SELECT clock_adjust($1,$2,NULL,NULL,'Cancelamento posterior',true)",[driver,dentry.id]);
-   await assert.rejects(()=>review(admin,r.id));
    await review(admin,r.id,'rejected');
+ });
+ const missing=(user,day='2026-02-02',type='entry_1',time='08:00',id=randomUUID(),reason='Esqueci de registrar o ponto')=>run(user,
+   "SELECT * FROM clock_request_missing($1,$2,$3,$4)",[id,`${day}T${time}:00-03:00`,type,reason]);
+ await t.test('ponto esquecido cria pedido sem marcar; aprovação sem parecer insere apenas uma vez',async()=>{
+   const id=randomUUID(); const r=(await missing(emp,undefined,undefined,undefined,id)).rows[0];
+   assert.equal(r.request_kind,'missing');assert.equal(r.entry_id,null);
+   assert.equal((await db.query("SELECT * FROM time_entries WHERE user_id=$1 AND timestamp='2026-02-02T08:00-03:00'",[emp])).rows.length,0);
+   assert.equal((await missing(emp,undefined,undefined,undefined,id)).rows[0].id,id);
+   await assert.rejects(()=>missing(emp));
+   await assert.rejects(()=>missing(other,undefined,undefined,undefined,id));
+   await assert.rejects(()=>missing(emp,'2026-02-02','entry_1','08:01',id));
+   await assert.rejects(()=>review(emp,id));
+   await run(admin,"SELECT clock_review_change($1,'approved',NULL)",[id]);
+   await run(admin,"SELECT clock_review_change($1,'approved','')",[id]);
+   const e=(await db.query("SELECT * FROM time_entries WHERE user_id=$1 AND timestamp='2026-02-02T08:00-03:00'",[emp])).rows;
+   assert.equal(e.length,1);assert.equal(e[0].edited_by,admin);
+   assert.equal((await db.query("SELECT * FROM audit_events WHERE entity_id=$1 AND action='add'",[e[0].id])).rows.length,1);
+ });
+ await t.test('ponto esquecido valida obrigatórios, conta, início, futuro, duplicidade e sequência',async()=>{
+   await assert.rejects(()=>missing(inactive));
+   await assert.rejects(()=>missing(emp,'1999-01-01'));
+   await assert.rejects(()=>missing(emp,'2099-01-01'));
+   await assert.rejects(()=>missing(emp,'2026-02-03','invalido'));
+   await assert.rejects(()=>missing(emp,'2026-02-03','entry_1','08:00',randomUUID(),''));
+   await assert.rejects(()=>missing(emp,'2026-02-02','entry_1'));
+   await assert.rejects(()=>missing(emp,'2026-02-02','exit_1','07:00'));
+   for(const value of ['infinity','-infinity',null]) await reject(emp,"SELECT clock_request_missing($1,$2,'entry_1','Ponto esquecido')",[randomUUID(),value]);
+ });
+ await t.test('recusa não cria ponto; duplicidade e conflito posterior bloqueiam aprovação atomicamente',async()=>{
+   const r=(await missing(emp,'2026-02-03')).rows[0];
+   await run(admin,"SELECT clock_review_change($1,'rejected','')",[r.id]);
+   assert.equal((await db.query("SELECT * FROM time_entries WHERE user_id=$1 AND timestamp='2026-02-03T08:00-03:00'",[emp])).rows.length,0);
+   const again=(await missing(emp,'2026-02-03')).rows[0];
+   await add(emp,'2026-02-03'); await assert.rejects(()=>review(admin,again.id));
+   assert.equal((await db.query('SELECT status FROM punch_change_requests WHERE id=$1',[again.id])).rows[0].status,'pending');
+   const conflict=(await missing(emp,'2026-02-04','exit_1','12:00')).rows[0];
+   await add(emp,'2026-02-04','entry_1','13:00');await assert.rejects(()=>review(admin,conflict.id));
+   assert.equal((await db.query('SELECT status FROM punch_change_requests WHERE id=$1',[conflict.id])).rows[0].status,'pending');
+ });
+ await t.test('motorista solicita dia sem nenhuma marcação e coordenador inativo não aprova',async()=>{
+   const r=(await missing(driver,'2026-02-05')).rows[0];
+   await db.query('UPDATE profiles SET active=false WHERE id=$1',[admin]);
+   await assert.rejects(()=>review(admin,r.id));
+   await db.query('UPDATE profiles SET active=true WHERE id=$1',[admin]);
+   await db.query('UPDATE profiles SET active=false WHERE id=$1',[driver]);
+   await assert.rejects(()=>review(admin,r.id));
+   await db.query('UPDATE profiles SET active=true WHERE id=$1',[driver]);
+   await review(admin,r.id);
+ });
+ await t.test('coordenador resolve pedido próprio antigo sem outro aprovador; parecer curto aceito',async()=>{
+   const r=(await missing(admin,'2026-02-06')).rows[0];
+   await run(admin,"SELECT clock_review_change($1,'approved','ok')",[r.id]);
+   assert.equal((await db.query('SELECT reviewed_by FROM punch_change_requests WHERE id=$1',[r.id])).rows[0].reviewed_by,admin);
+ });
+ await t.test('parecer de ocorrência opcional; descrição obrigatória só para colaborador',async()=>{
+   await reject(emp,"SELECT clock_occurrence($1,'2026-02-06','forgotten_punch','',NULL)",[randomUUID()]);
+   const r=(await run(emp,"SELECT * FROM clock_occurrence($1,'2026-02-06','forgotten_punch','Documento em análise',NULL)",[randomUUID()])).rows[0];
+   await run(admin,"SELECT clock_review($1,'approved','')",[r.id]);
+   await run(admin,"SELECT clock_occurrence($1,'2026-02-06','forgotten_punch','',NULL)",[randomUUID()]);
  });
  await t.test('reaplicar migração preserva dados e permissões',async()=>{
    const count=(await db.query('SELECT count(*) AS n FROM punch_change_requests')).rows[0].n;
-   await db.exec(readFileSync(new URL('../supabase/migrations/20261013203000_admin_own_adjustment.sql',import.meta.url),'utf8'));
+   await db.exec(readFileSync(new URL('../supabase/migrations/20261014120000_simple_punch_requests.sql',import.meta.url),'utf8'));
    assert.equal((await db.query('SELECT count(*) AS n FROM punch_change_requests')).rows[0].n,count);
    await reject(emp,"UPDATE punch_change_requests SET status='approved'");
  });

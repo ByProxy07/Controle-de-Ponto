@@ -1,0 +1,10 @@
+src/components/Occurrences.tsx
+src/components/PunchChangeRequests.tsx
+src/pages/AdminPanel.tsx
+src/pages/EmployeePanel.tsx
+src/pages/MotoristaPonto.tsx
+supabase/migrations/20261014120000_simple_punch_requests.sql
+tests/punch-changes.test.mjs
+tests/punch-changes-ui.mjs
+
+LEIA-PRIMEIRO.md: instalação e uso.

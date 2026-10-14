@@ -183,7 +183,7 @@ export default function EmployeePanel() {
         {[
           ["punch", "Registrar ponto"],
           ["sheet", "Espelho mensal"],
-          ["changes", "Alterar horário"],
+          ["changes", profile.role === "admin" ? "Ajustar meu ponto" : "Ajustar / ponto esquecido"],
           ["occ", "Solicitações"],
         ].map(([key, label]) => (
           <Button

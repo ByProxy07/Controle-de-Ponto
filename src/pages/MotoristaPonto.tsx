@@ -358,10 +358,10 @@ export function MotoristaPonto() {
           </ol>
         </section>
         <p className="text-base my-4">
-          Esqueceu um ponto? Avise o responsável. Para corrigir um horário já registrado, use a opção abaixo.
+          Esqueceu de bater o ponto ou precisa corrigir um horário? Use a opção abaixo.
         </p>
         <details className="my-5 text-base">
-          <summary className="driver-secondary cursor-pointer">Solicitar alteração de horário</summary>
+          <summary className="driver-secondary cursor-pointer">Ajustar horário / ponto esquecido</summary>
           <div className="mt-4"><PunchChangeRequests profile={profile} onRefresh={load} /></div>
         </details>
         <button className="driver-secondary" disabled={busy} onClick={logout}>

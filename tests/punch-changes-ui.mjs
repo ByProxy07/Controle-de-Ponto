@@ -31,9 +31,18 @@ async function pageFor(user,mobile=false){
     const item={id:args.p_id,user_id:user.id,entry_id:e.id,original_timestamp:e.timestamp,original_type:e.type,requested_timestamp:args.p_timestamp,reason:args.p_reason,status:'pending',created_at:new Date().toISOString()};
     items.push(item);return done(item);
    }
+   if(name==='clock_request_missing'){
+    const item={id:args.p_id,user_id:user.id,entry_id:null,request_kind:'missing',original_timestamp:null,original_type:args.p_type,requested_type:args.p_type,requested_timestamp:args.p_timestamp,reason:args.p_reason,status:'pending',created_at:new Date().toISOString()};
+    items.push(item);return done(item);
+   }
+   if(name==='clock_adjust'){
+    if(args.p_entry){const e=entries.find(e=>e.id===args.p_entry);e.timestamp=args.p_timestamp;}
+    else entries.push({id:'added-'+entries.length,user_id:args.p_user,type:args.p_type,timestamp:args.p_timestamp});
+    return done({});
+   }
    if(name==='clock_review_change'){
     const r=items.find(r=>r.id===args.p_id);r.status=args.p_status;r.review_notes=args.p_notes;r.reviewed_by=user.id;r.reviewed_at=new Date().toISOString();
-    if(r.status==='approved'){const e=entries.find(e=>e.id===r.entry_id);e.timestamp=r.requested_timestamp;e.edited_at=r.reviewed_at;}
+    if(r.status==='approved'){if(r.request_kind==='missing'){entries.push({id:'approved-'+entries.length,user_id:r.user_id,type:r.requested_type,timestamp:r.requested_timestamp});}else{const e=entries.find(e=>e.id===r.entry_id);e.timestamp=r.requested_timestamp;e.edited_at=r.reviewed_at;}}
     return done(r);
    }
    return done({message:'RPC inesperada'},400);
@@ -51,24 +60,24 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}`)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({headless:true,...(process.env.CLOCK_TEST_BROWSER?{executablePath:process.env.CLOCK_TEST_BROWSER}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
  const emp=await pageFor(users[1]);
- await emp.getByRole('button',{name:'Alterar horário',exact:true}).click();
+ await emp.getByRole('button',{name:'Ajustar / ponto esquecido',exact:true}).click();
  await emp.getByLabel('Data da marcação').fill('2026-01-05');
  await emp.getByLabel('Marcação que deseja corrigir').selectOption(entries[1].id);
  await emp.getByLabel('Novo horário solicitado').fill('08:15');
  await emp.getByLabel('Justificativa obrigatória').fill('Registro realizado depois da chegada. Solicito conferência.');
- await emp.getByRole('button',{name:'Enviar pedido de alteração'}).click();
+ await emp.getByRole('button',{name:'Enviar solicitação'}).click();
  await emp.getByText('Falha simulada: tente novamente',{exact:true}).waitFor();
- await emp.getByRole('button',{name:'Enviar pedido de alteração'}).click();
- await emp.getByText('Pedido enviado. O horário registrado só mudará após a aprovação.').waitFor();
+ await emp.getByRole('button',{name:'Enviar solicitação'}).click();
+ await emp.getByText('Pedido enviado para aprovação do coordenador.').waitFor();
  assert.equal(calls[0].args.p_id,calls[1].args.p_id);assert.equal(entries[1].timestamp,'2026-01-05T11:00:00Z');
  await emp.screenshot({path:'../employee-change.png',fullPage:true});
  const admin=await pageFor(users[0]);
- await admin.getByRole('button',{name:'Alterações de horário',exact:true}).click();
+ await admin.getByRole('button',{name:'Pedidos de ponto',exact:true}).click();
  await admin.getByLabel('Mês',{exact:true}).fill('2026-01');
  await admin.getByRole('button',{name:'Aprovar alteração',exact:true}).click();
- await admin.getByLabel('Parecer obrigatório').fill('Horário confirmado com a equipe.');
+ await admin.getByLabel('Parecer (opcional)').fill('Horário confirmado com a equipe.');
  await admin.getByRole('button',{name:'Confirmar decisão'}).click();
- await admin.getByText('Pedido aprovado e horário atualizado com histórico.').waitFor();
+ await admin.getByText('Pedido aprovado e ponto atualizado.').waitFor();
  await admin.getByLabel('Situação do pedido').selectOption('all');
  await admin.locator('article p').filter({hasText:'· Aprovada'}).waitFor();
  await admin.screenshot({path:'../admin-change.png',fullPage:true});
@@ -77,35 +86,67 @@ try{
  await emp.getByRole('button',{name:'Espelho mensal',exact:true}).click();
  await emp.getByLabel('Mês',{exact:true}).fill('2026-01');
  await emp.getByRole('cell',{name:'08:15',exact:true}).waitFor();
- // Um administrador usa Meu ponto e não recebe botão para aprovar o próprio pedido.
+ // Pedidos próprios antigos podem ser resolvidos pelo coordenador.
  items.push({id:'30000000-0000-0000-0000-000000000001',user_id:users[0].id,entry_id:entries[0].id,original_timestamp:entries[0].timestamp,original_type:'entry_1',requested_timestamp:'2026-01-05T11:15:00Z',reason:'Pedido próprio do administrador',status:'pending',created_at:new Date().toISOString()});
  await admin.getByRole('button',{name:'Atualizar pedidos'}).click();
- await admin.getByText('Outro administrador deve analisar sua solicitação.',{exact:true}).waitFor();
  const ownArticle=admin.locator('article').filter({hasText:'Pedido próprio do administrador'});
- assert.equal(await ownArticle.getByRole('button',{name:'Aprovar alteração'}).count(),0);
+ await ownArticle.getByRole('button',{name:'Aprovar alteração'}).click();
+ await admin.getByRole('button',{name:'Confirmar decisão'}).click();
+ await admin.getByText('Pedido aprovado e ponto atualizado.').waitFor();
  await admin.getByRole('button',{name:'Marcações',exact:true}).click();
  const ownRow=admin.getByRole('row').filter({hasText:'Coordenador Teste'});
  await ownRow.getByRole('button',{name:'Revisar',exact:true}).click();
  await admin.getByRole('dialog').waitFor();
- assert.equal(await admin.getByLabel('Colaborador',{exact:true}).last().inputValue(),users[0].id);
- await admin.getByRole('dialog').getByRole('button',{name:'Voltar',exact:true}).click();
+ assert.equal(await admin.getByRole('dialog').locator('select').first().inputValue(),users[0].id);
+ await admin.getByRole('dialog').getByRole('button',{name:'Salvar',exact:true}).click();
+ await admin.getByText('Marcação salva.',{exact:true}).waitFor();
+ assert.equal(calls.at(-1).name,'clock_adjust');assert.equal(calls.at(-1).args.p_reason,'');
+ assert.equal(await admin.getByRole('button',{name:'Histórico de alterações'}).count(),0);
+ // Colaborador solicita dia anterior sem marcações; aprovação sem parecer.
+ await emp.getByRole('button',{name:'Ajustar / ponto esquecido',exact:true}).click();
+ await emp.getByLabel('O que deseja fazer?').selectOption('missing');
+ await emp.getByLabel('Data da marcação').fill('2026-01-06');
+ await emp.getByLabel('Marcação esquecida').selectOption('exit_2');
+ await emp.getByLabel('Novo horário solicitado').fill('18:00');
+ assert.equal(await emp.getByRole('button',{name:'Enviar solicitação',exact:true}).isDisabled(),true);
+ await emp.getByLabel('Justificativa obrigatória').fill('Esqueci a saída do expediente.');
+ await emp.getByRole('button',{name:'Enviar solicitação',exact:true}).click();
+ await emp.getByText('Pedido enviado para aprovação do coordenador.').waitFor();
+ assert.equal(entries.filter(e=>e.timestamp==='2026-01-06T18:00:00-03:00').length,0);
+ await admin.getByRole('button',{name:'Pedidos de ponto',exact:true}).click();
+ const missingArticle=admin.locator('article').filter({hasText:'Esqueci a saída do expediente.'});
+ await missingArticle.getByRole('button',{name:'Aprovar alteração'}).click();
+ await admin.getByRole('button',{name:'Confirmar decisão'}).click();
+ await admin.getByText('Pedido aprovado e ponto atualizado.').waitFor();
+ assert.equal(entries.filter(e=>e.timestamp==='2026-01-06T18:00:00-03:00').length,1);
+ // Coordenador usa Meu ponto sem solicitação ou justificativa.
+ await admin.getByRole('button',{name:'Meu ponto',exact:true}).click();
+ await admin.getByRole('button',{name:'Ajustar meu ponto',exact:true}).click();
+ await admin.getByLabel('O que deseja fazer?').selectOption('missing');
+ await admin.getByLabel('Data da marcação').fill('2026-01-07');
+ await admin.getByLabel('Novo horário solicitado').fill('08:00');
+ await admin.getByRole('button',{name:'Salvar marcação',exact:true}).click();
+ await admin.getByText('Marcação salva.',{exact:true}).waitFor();
+ assert.equal(calls.at(-1).name,'clock_adjust');assert.equal(calls.at(-1).args.p_user,users[0].id);
+ await admin.getByRole('button',{name:'Coordenador',exact:true}).click();
+ await admin.getByLabel('Mês',{exact:true}).fill('2026-01');
  const driver=await pageFor(users[2],true);
- await driver.locator('summary').filter({hasText:'Solicitar alteração de horário'}).click();
+ await driver.locator('summary').filter({hasText:'Ajustar horário / ponto esquecido'}).click();
  await driver.getByLabel('Data da marcação').fill('2026-01-05');
  await driver.getByLabel('Marcação que deseja corrigir').selectOption(entries[2].id);
  await driver.getByLabel('Novo horário solicitado').fill('08:10');
  await driver.getByLabel('Justificativa obrigatória').fill('Conferir horário do motorista.');
- await driver.getByRole('button',{name:'Enviar pedido de alteração'}).click();
- await driver.getByText('Pedido enviado. O horário registrado só mudará após a aprovação.').waitFor();
+ await driver.getByRole('button',{name:'Enviar solicitação'}).click();
+ await driver.getByText('Pedido enviado para aprovação do coordenador.').waitFor();
  await driver.screenshot({path:'../driver-change.png',fullPage:true});
  assert.equal(await driver.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
- await admin.getByRole('button',{name:'Alterações de horário',exact:true}).click();
+ await admin.getByRole('button',{name:'Pedidos de ponto',exact:true}).click();
  const darticle=admin.locator('article').filter({hasText:'Conferir horário do motorista.'});
  await darticle.getByRole('button',{name:'Recusar alteração'}).click();
- await admin.getByLabel('Parecer obrigatório').fill('Horário original conferido e mantido.');
+ await admin.getByLabel('Parecer (opcional)').fill('Horário original conferido e mantido.');
  await admin.getByRole('button',{name:'Confirmar decisão'}).click();
- await admin.getByText('Pedido recusado. A marcação foi mantida.').waitFor();
+ await admin.getByText('Pedido recusado. O ponto não foi alterado.').waitFor();
  assert.equal(entries[2].timestamp,'2026-01-05T11:00:00Z');
  assert.deepEqual(errors,[]);
- console.log('PASS: envio/reenvio, aprovação, espelho atualizado, recusa, revisão direta do próprio admin e motorista em celular.');
+ console.log('PASS: correção/reenvio, ponto esquecido, aprovação sem parecer, ajuste próprio direto, histórico oculto, espelho e motorista em celular.');
 }finally{await browser?.close();server.kill();}

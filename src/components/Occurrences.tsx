@@ -90,8 +90,8 @@ export default function Occurrences({
     }
   }
   async function review(item: Occurrence, status: string) {
-    const notes = window.prompt("Justifique a decisão (mínimo 5 caracteres):");
-    if (!notes) return;
+    const notes = window.prompt("Parecer (opcional). Clique em OK para confirmar:");
+    if (notes === null) return;
     setBusy(true);
     setError("");
     try {
@@ -121,9 +121,9 @@ export default function Occurrences({
       )}
       {!admin && (
         <form ref={form} onSubmit={submit} className="panel space-y-4">
-          <h2 className="font-bold">Justificar ausência ou ponto esquecido</h2>
+          <h2 className="font-bold">Justificar ausência ou enviar documento</h2>
           <p className="text-sm text-slate-500">
-            Para corrigir um horário já registrado, use “Alterar horário”. Para ponto esquecido, informe os horários na descrição. A aprovação desta
+            Para corrigir ou incluir uma marcação esquecida, use “Ajustar / ponto esquecido”. A aprovação desta
             justificativa não altera marcações nem abona horas; o administrador
             faz o ajuste separadamente.
           </p>
@@ -154,10 +154,10 @@ export default function Occurrences({
               </label>
             </div>
             <label className="field">
-              Descrição
+              Descrição {profile.role === "admin" ? "(opcional)" : "(obrigatória)"}
               <textarea
-                required
-                minLength={5}
+                required={profile.role !== "admin"}
+                minLength={profile.role === "admin" ? undefined : 5}
                 maxLength={2000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
