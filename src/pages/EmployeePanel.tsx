@@ -1,3 +1,5 @@
+import WorkCalendar from "@/components/WorkCalendar";
+import type { CalendarRule } from "@/lib/workCalendar";
 import { createRequestId } from "@/lib/requestId";
 import PunchChangeRequests from "@/components/PunchChangeRequests";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,6 +27,7 @@ export default function EmployeePanel() {
   const { profile, signOut } = useAuth();
   const [tab, setTab] = useState("punch");
   const [month, setMonth] = useState(dayKey().slice(0, 7));
+  const [calendar, setCalendar] = useState<CalendarRule[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [today, setToday] = useState<TimeEntry[]>([]);
   const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
@@ -45,7 +48,7 @@ export default function EmployeePanel() {
     setLoading(true);
     setError("");
     try {
-      const [rows, current, occ] = await Promise.all([
+      const [rows, current, occ, c] = await Promise.all([
         readRows<TimeEntry>("time_entries", { user: profile.id, month }),
         month === currentMonth
           ? Promise.resolve(null)
@@ -54,11 +57,13 @@ export default function EmployeePanel() {
               month: currentMonth,
             }),
         readRows<Occurrence>("occurrences", { user: profile.id }),
+        readRows<CalendarRule>("work_calendar"),
       ]);
       if (version === generation.current) {
         setEntries(rows);
         setToday(current ?? rows);
         setOccurrences(occ);
+        setCalendar(c);
       }
     } catch (e) {
       if (version === generation.current) setError(errorMessage(e));
@@ -138,10 +143,10 @@ export default function EmployeePanel() {
   }
 
   async function exportData() {
-    if (!profile) return;
+    if (!profile?.active || profile.role !== "admin") return;
     setBusy(true);
     try {
-      await exportReport([profile], entries, month, occurrences);
+      await exportReport([profile], entries, month, occurrences, calendar);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -151,7 +156,7 @@ export default function EmployeePanel() {
 
   return (
     <main className="max-w-6xl mx-auto p-4 sm:p-8 space-y-6">
-      <header className="flex justify-between gap-4">
+      <header className="workspace-header flex justify-between items-start gap-4">
         <div>
           <p className="text-emerald-700 font-medium">Meu ponto</p>
           <h1 className="text-2xl font-bold">{profile.name}</h1>
@@ -179,16 +184,17 @@ export default function EmployeePanel() {
           {notice}
         </p>
       )}
-      <nav className="flex flex-wrap gap-2">
+      <nav aria-label="Meu ponto" className="workspace-nav flex flex-wrap gap-2">
         {[
           ["punch", "Registrar ponto"],
-          ["sheet", "Espelho mensal"],
+          ["sheet", profile.role === "admin" ? "Espelho mensal" : "Minhas marcações"],
           ["changes", profile.role === "admin" ? "Ajustar meu ponto" : "Ajustar / ponto esquecido"],
           ["occ", "Solicitações"],
         ].map(([key, label]) => (
           <Button
             key={key}
             variant={tab === key ? "primary" : "secondary"}
+            aria-current={tab === key ? "page" : undefined}
             onClick={() => setTab(key)}
           >
             {label}
@@ -253,9 +259,9 @@ export default function EmployeePanel() {
               <p className="text-xs text-slate-500">
                 Confirmação interna; não substitui comprovante regulamentar.
               </p>
-              <Button variant="outline" onClick={() => window.print()}>
+              {profile.role === "admin" && <Button variant="outline" onClick={() => window.print()}>
                 Imprimir confirmação
-              </Button>
+              </Button>}
             </section>
           )}
         </>
@@ -274,6 +280,7 @@ export default function EmployeePanel() {
                 }}
               />
             </label>
+            {profile.role === "admin" && <>
             <Button disabled={busy || loading || !!error} onClick={exportData}>
               Exportar Excel
             </Button>
@@ -284,9 +291,36 @@ export default function EmployeePanel() {
             >
               Imprimir / PDF
             </Button>
+            </>}
           </div>
           {!loading && !error && (
-            <TimeSheet entries={entries} month={month} profile={profile} />
+            <>
+            <WorkCalendar rules={calendar} month={month} onRefresh={load} />
+            {profile.role === "admin" ? (
+              <TimeSheet entries={entries} month={month} profile={profile} calendar={calendar} />
+            ) : (
+              <>
+                <h2 className="font-bold">Minhas marcações</h2>
+                <p className="text-sm text-slate-500">Confira seus registros. Para corrigir um horário ou incluir um ponto esquecido, use “Ajustar / ponto esquecido”. A alteração depende da aprovação do coordenador.</p>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead><tr>{["Data", "Marcação", "Horário", "Situação"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+                    <tbody>
+                      {entries.filter(entry => entry.user_id === profile.id && !entry.voided_at && dayKey(entry.timestamp).startsWith(`${month}-`)).sort((a, b) => b.timestamp.localeCompare(a.timestamp)).map(entry => (
+                        <tr key={entry.id}>
+                          <td>{formatDate(entry.timestamp)}</td>
+                          <td>{PUNCH_TYPES.find(type => type.type === entry.type)?.label}</td>
+                          <td>{formatTime(entry.timestamp)}</td>
+                          <td>{entry.edited_at ? "Ajustado pelo coordenador" : "Registrado"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!entries.some(entry => entry.user_id === profile.id && !entry.voided_at && dayKey(entry.timestamp).startsWith(`${month}-`)) && <p>Nenhuma marcação neste mês.</p>}
+              </>
+            )}
+            </>
           )}
         </section>
       )}

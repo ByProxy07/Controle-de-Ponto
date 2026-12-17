@@ -23,6 +23,7 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
     "20261007150000_punch_change_requests.sql",
     "20261013203000_admin_own_adjustment.sql",
     "20261014120000_simple_punch_requests.sql",
+    "20261014150000_work_calendar.sql",
   ];
   for (const f of migrations)
     await db.exec(
@@ -52,6 +53,15 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
  const review=(user,id,status='approved')=>run(user,"SELECT * FROM clock_review_change($1,$2,'Conferido pelo responsável')",[id,status]);
  const entry=await add(emp); const own=await add(admin); const dentry=await add(driver);
  let req;
+ await t.test('permissão de exportação consulta coordenador ativo no banco',async()=>{
+   for (const id of [emp, other, inactive, driver]) {
+     assert.equal((await run(id,'SELECT public.is_admin() AS allowed')).rows[0].allowed,false);
+   }
+   assert.equal((await run(admin,'SELECT public.is_admin() AS allowed')).rows[0].allowed,true);
+   await db.query('UPDATE profiles SET active=false WHERE id=$1',[admin2]);
+   assert.equal((await run(admin2,'SELECT public.is_admin() AS allowed')).rows[0].allowed,false);
+   await db.query('UPDATE profiles SET active=true WHERE id=$1',[admin2]);
+ });
  await t.test('solicitar mantém a marcação original e permite reenvio idempotente',async()=>{
    const id=randomUUID(); req=(await request(emp,entry,'08:15',id)).rows[0];
    assert.equal(req.status,'pending');
@@ -198,6 +208,27 @@ test("solicitações de alteração: autorização, auditoria e aplicação atô
    const r=(await run(emp,"SELECT * FROM clock_occurrence($1,'2026-02-06','forgotten_punch','Documento em análise',NULL)",[randomUUID()])).rows[0];
    await run(admin,"SELECT clock_review($1,'approved','')",[r.id]);
    await run(admin,"SELECT clock_occurrence($1,'2026-02-06','forgotten_punch','',NULL)",[randomUUID()]);
+ });
+ await t.test('calendário: somente coordenador ativo cadastra; RLS individual e cancelamento auditado',async()=>{
+   const id=randomUUID();const args=[id,emp,'2026-12-28','2027-01-03','off','Recesso',0,''];
+   const sql='SELECT * FROM clock_calendar_save($1,$2,$3,$4,$5,$6,$7,$8)';
+   await reject(emp,sql,args);await run(admin,sql,args);await run(admin,sql,args);
+   assert.equal((await run(emp,'SELECT * FROM work_calendar WHERE id=$1',[id])).rows.length,1);
+   assert.equal((await run(other,'SELECT * FROM work_calendar WHERE id=$1',[id])).rows.length,0);
+   await reject(emp,'UPDATE work_calendar SET cancelled_at=now()');
+   await reject(admin,'DELETE FROM work_calendar');
+   await reject(emp,'SELECT clock_calendar_cancel($1)',[id]);
+   await db.query('UPDATE profiles SET active=false WHERE id=$1',[admin]);await reject(admin,'SELECT clock_calendar_cancel($1)',[id]);
+   await db.query('UPDATE profiles SET active=true WHERE id=$1',[admin]);
+   await run(admin,'SELECT clock_calendar_cancel($1)',[id]);await run(admin,'SELECT clock_calendar_cancel($1)',[id]);
+   assert.equal((await db.query("SELECT * FROM audit_events WHERE entity_id=$1 AND action='calendar_cancel'",[id])).rows.length,1);
+   await reject(admin,sql,args);
+ });
+ await t.test('calendário valida limites e reaplicação não reativa feriado cancelado',async()=>{
+   for(const args of [[randomUUID(),null,'2026-01-02','2026-01-01','off','',0,''],[randomUUID(),null,'2026-01-01','2026-01-01','credit','',0,''],[randomUUID(),null,'2026-01-01','2026-01-01','credit','',1441,'']]) await reject(admin,'SELECT clock_calendar_save($1,$2,$3,$4,$5,$6,$7,$8)',args);
+   const id='20260000-0000-4000-8000-000000000001';await run(admin,'SELECT clock_calendar_cancel($1)',[id]);
+   await db.exec(readFileSync(new URL('../supabase/migrations/20261014150000_work_calendar.sql',import.meta.url),'utf8'));
+   assert.ok((await db.query('SELECT cancelled_at FROM work_calendar WHERE id=$1',[id])).rows[0].cancelled_at);
  });
  await t.test('reaplicar migração preserva dados e permissões',async()=>{
    const count=(await db.query('SELECT count(*) AS n FROM punch_change_requests')).rows[0].n;

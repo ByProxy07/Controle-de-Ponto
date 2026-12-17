@@ -1,3 +1,4 @@
+import { calendarForDay, type CalendarRule } from "./workCalendar";
 import type { PunchType, TimeEntry, Profile } from "./types";
 export const TIME_ZONE = "America/Sao_Paulo";
 export const DAILY_TARGET_MINUTES = 528;
@@ -93,6 +94,8 @@ export interface DaySummary {
   workedMinutes: number;
   expectedMinutes: number;
   balanceMinutes: number;
+  creditedMinutes: number;
+  calendarLabels: string[];
   status: "complete" | "partial" | "empty" | "future" | "off";
 }
 export function summarizeMonth(
@@ -100,6 +103,7 @@ export function summarizeMonth(
   month: string,
   profile?: Profile,
   now = new Date(),
+  calendar: CalendarRule[] = [],
 ): DaySummary[] {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -113,19 +117,30 @@ export function summarizeMonth(
       (e) => !e.voided_at && dayKey(e.timestamp) === date,
     );
     const future = date > today;
+    const events = calendarForDay(calendar, date, profile?.id);
+    const released = events.some(r => r.kind === "holiday" || r.kind === "off");
     const off =
+      released ||
       !workdays.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) ||
       !!(profile?.attendance_start && date < profile.attendance_start);
     const complete = new Set(day.map((e) => e.type)).size === 4;
     const workedMinutes = calculateWorkedMinutes(day);
-    const expectedMinutes = off || future ? 0 : target;
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    // Equipe SETRE: 08–18, almoço 1h30 seg/sex e 1h ter/qua/qui = 44h/semana.
+    // Jornadas personalizadas e motoristas mantêm a configuração individual.
+    const setreTarget = profile?.account_kind === "team" && target === DAILY_TARGET_MINUTES
+      ? ({1:510,2:540,3:540,4:540,5:510} as Record<number,number>)[weekday] ?? target : target;
+    const dailyTarget = profile?.work_schedule?.daily_target_by_weekday?.[String(weekday)] ?? setreTarget;
+    const expectedMinutes = off || future ? 0 : dailyTarget;
+    const allowance = Math.max(0, ...events.filter(r => r.kind === "credit").map(r => r.minutes));
+    const creditedMinutes = Math.min(allowance, Math.max(0, expectedMinutes - workedMinutes));
     const balanceMinutes = future
       ? 0
       : date === today && !complete
         ? 0
         : day.length && !complete
           ? 0
-          : workedMinutes - expectedMinutes;
+          : workedMinutes + creditedMinutes - expectedMinutes;
     const status: DaySummary["status"] = future
       ? "future"
       : complete
@@ -141,6 +156,8 @@ export function summarizeMonth(
       workedMinutes,
       expectedMinutes,
       balanceMinutes,
+      creditedMinutes,
+      calendarLabels: events.map(r => r.title + (r.kind === "compensation" ? " (a compensar)" : r.kind === "notice" ? " (sem abono)" : "")),
       status,
     };
   });

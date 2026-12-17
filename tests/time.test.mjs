@@ -6,12 +6,14 @@ const source = readFileSync(
   new URL("../src/lib/timeUtils.ts", import.meta.url),
   "utf8",
 );
+const calendarJs = ts.transpileModule(readFileSync(new URL("../src/lib/workCalendar.ts", import.meta.url),"utf8"), {compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText;
+const calendarUrl = "data:text/javascript;base64," + Buffer.from(calendarJs).toString("base64");
 const js = ts.transpileModule(source, {
   compilerOptions: {
     module: ts.ModuleKind.ESNext,
     target: ts.ScriptTarget.ES2020,
   },
-}).outputText;
+}).outputText.replace("./workCalendar", calendarUrl);
 const u = await import(
   "data:text/javascript;base64," + Buffer.from(js).toString("base64")
 );
@@ -115,3 +117,41 @@ test("invalid negative interval cannot subtract time", () =>
     ]),
     0,
   ));
+
+const rule=(changes={})=>({id:'r',user_id:null,start_date:'2026-09-10',end_date:'2026-09-10',kind:'holiday',title:'Feriado',minutes:0,source:'',cancelled_at:null,...changes});
+const summary=(list,cal,p={...profile,id:'user'},month='2026-09',now=new Date('2026-10-01T15:00Z'))=>u.summarizeMonth(list,month,p,now,cal);
+test('feriado sem marcação não gera déficit; trabalho real permanece',()=>{
+ const r=summary([], [rule()]).find(d=>d.date===day);assert.equal(r.expectedMinutes,0);assert.equal(r.balanceMinutes,0);
+ assert.equal(summary(entries,[rule()]).find(d=>d.date===day).workedMinutes,528);
+});
+test('abono parcial é limitado à falta e sobreposição não soma créditos',()=>{
+ const r=summary([], [rule({kind:'credit',minutes:120}),rule({kind:'credit',minutes:180})]).find(d=>d.date===day);
+ assert.equal(r.creditedMinutes,180);assert.equal(r.balanceMinutes,-348);
+ assert.equal(summary(entries,[rule({kind:'credit',minutes:120})]).find(d=>d.date===day).creditedMinutes,0);
+ assert.equal(summary([], [rule(),rule({kind:'credit',minutes:120})]).find(d=>d.date===day).creditedMinutes,0);
+});
+test('dispensa por intervalo atravessa mês e ano; individual não afeta outro usuário',()=>{
+ const r=rule({kind:'off',user_id:'user',start_date:'2026-12-28',end_date:'2027-01-03'});
+ assert.equal(summary([], [r],{...profile,id:'user'},'2027-01',new Date('2027-02-01T15:00Z'))[0].expectedMinutes,0);
+ assert.equal(summary([], [r],{...profile,id:'other'},'2027-01',new Date('2027-02-01T15:00Z'))[0].expectedMinutes,528);
+});
+test('cancelamento restaura previsão; informação e compensação não abonam',()=>{
+ for(const r of [rule({cancelled_at:'2026-09-11'}),rule({kind:'notice'}),rule({kind:'compensation'})]) assert.equal(summary([], [r]).find(d=>d.date===day).balanceMinutes,-528);
+});
+test('abono não gera crédito no futuro, fim de semana ou antes da admissão',()=>{
+ const r=rule({kind:'credit',minutes:528,start_date:'2026-09-01',end_date:'2026-09-30'});
+ assert.equal(summary([], [r],{...profile,id:'user'},'2026-09',new Date('2026-09-01T15:00Z'))[9].creditedMinutes,0);
+ assert.equal(summary([], [r]).find(d=>d.date==='2026-09-12').creditedMinutes,0);
+ assert.equal(summary([], [r],{...profile,id:'user',attendance_start:'2026-09-20'})[9].creditedMinutes,0);
+});
+
+test('SETRE: almoço 1h30 seg/sex e 1h ter/qua/qui resulta em 44 horas; motorista mantém escala',()=>{
+ const p={...profile,id:'user',account_kind:'team'};
+ const days=summary([],[],p).filter(d=>d.date>='2026-09-07' && d.date<='2026-09-11');
+ assert.deepEqual(days.map(d=>d.expectedMinutes),[510,540,540,540,510]);
+ assert.equal(days.reduce((n,d)=>n+d.expectedMinutes,0),2640);
+ assert.equal(summary([],[],{...p,account_kind:'driver'}).find(d=>d.date===day).expectedMinutes,528);
+ const actual=['08:00','12:00','13:30','18:00'].map((t,i)=>({id:String(i),user_id:'user',type:u.ORDER[i],timestamp:`2026-09-07T${t}:00-03:00`}));
+ assert.equal(summary(actual,[],p).find(d=>d.date==='2026-09-07').balanceMinutes,0);
+ assert.equal(summary([], [rule()],p).find(d=>d.date===day).expectedMinutes,0);
+});

@@ -1,10 +1,14 @@
-src/components/Occurrences.tsx
-src/components/PunchChangeRequests.tsx
+src/components/TimeSheet.tsx
+src/components/WorkCalendar.tsx
+src/lib/excelExport.ts
+src/lib/timeUtils.ts
+src/lib/timesheetTemplate.ts
+src/lib/types.ts
+src/lib/workCalendar.ts
 src/pages/AdminPanel.tsx
 src/pages/EmployeePanel.tsx
-src/pages/MotoristaPonto.tsx
-supabase/migrations/20261014120000_simple_punch_requests.sql
-tests/punch-changes.test.mjs
+tests/excel-template.mjs
 tests/punch-changes-ui.mjs
-
-LEIA-PRIMEIRO.md: instalação e uso.
+tests/punch-changes.test.mjs
+tests/time.test.mjs
+supabase/migrations/20261014150000_work_calendar.sql

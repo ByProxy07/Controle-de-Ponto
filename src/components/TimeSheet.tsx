@@ -1,3 +1,4 @@
+import type { CalendarRule } from "@/lib/workCalendar";
 import {
   formatDate,
   formatTime,
@@ -11,12 +12,14 @@ export default function TimeSheet({
   entries,
   month,
   profile,
+  calendar = [],
 }: {
   entries: TimeEntry[];
   month: string;
   profile: Profile;
+  calendar?: CalendarRule[];
 }) {
-  const days = summarizeMonth(entries, month, profile);
+  const days = summarizeMonth(entries, month, profile, new Date(), calendar);
   const labels = {
     complete: "Completo",
     partial: "Revisar marcações",
@@ -32,6 +35,7 @@ export default function TimeSheet({
         incompletos e o dia atual em andamento aguardam fechamento.
         Justificativas aprovadas não abonam horas automaticamente.
       </p>
+      {profile.account_kind === "team" && profile.work_schedule?.daily_target_minutes === 528 && !profile.work_schedule?.daily_target_by_weekday && <p className="text-sm">Carga SETRE: segunda e sexta 8h30; terça a quinta 9h. Almoço previsto de 1h30 / 1h; horas trabalhadas calculadas pelas marcações reais.</p>}
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
@@ -43,6 +47,7 @@ export default function TimeSheet({
                 "Retorno",
                 "Saída",
                 "Trabalhado",
+                "Abonado",
                 "Saldo",
                 "Situação",
               ].map((v) => (
@@ -67,6 +72,7 @@ export default function TimeSheet({
                   </td>
                 ))}
                 <td>{formatDuration(d.workedMinutes)}</td>
+                <td>{formatDuration(d.creditedMinutes)}</td>
                 <td>
                   {d.status === "partial" ||
                   (d.date === dayKey() && d.status === "empty")
@@ -74,7 +80,8 @@ export default function TimeSheet({
                     : formatDuration(d.balanceMinutes)}
                 </td>
                 <td>
-                  {labels[d.status]}
+                  {d.calendarLabels.length ? d.calendarLabels.join(" · ") : labels[d.status]}
+                  {d.status === "partial" && d.calendarLabels.length > 0 && " · Revisar marcações"}
                   {d.entries.some((e) => e.edited_at) && " · Ajustado"}
                 </td>
               </tr>

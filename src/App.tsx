@@ -6,6 +6,7 @@ import AdminPanel from "@/pages/AdminPanel";
 import { MotoristaPonto } from "@/pages/MotoristaPonto";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui";
+import { ThemeToggle } from "@/components/ThemeToggle";
 function driverRoute() {
   return (
     /^\/motoristas?\/?$/.test(window.location.pathname) ||
@@ -66,15 +67,17 @@ function AppContent() {
   if (profile.role === "admin")
     return (
       <>
-        <nav className="no-print sticky top-0 z-40 bg-white border-b p-2 flex justify-center gap-2">
+        <nav aria-label="Área de trabalho" className="workspace-nav no-print sticky top-0 z-40 p-3 flex justify-center gap-2">
           <Button
             variant={view === "admin" ? "primary" : "secondary"}
+            aria-current={view === "admin" ? "page" : undefined}
             onClick={() => setView("admin")}
           >
             Coordenador
           </Button>
           <Button
             variant={view === "employee" ? "primary" : "secondary"}
+            aria-current={view === "employee" ? "page" : undefined}
             onClick={() => setView("employee")}
           >
             Meu ponto
@@ -88,6 +91,7 @@ function AppContent() {
 export default function App() {
   return (
     <ErrorBoundary>
+      <ThemeToggle />
       <AuthProvider>
         <AppContent />
       </AuthProvider>

@@ -4,6 +4,8 @@ import { chromium } from '@playwright/test';
 import JSZip from 'jszip';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 const server = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5174','--strictPort'],{stdio:'ignore'});
 let browser;
 try {
@@ -22,7 +24,7 @@ try {
     const occurrences = [{user_id:'p1',date:'2026-09-01',type:'other',description:'=HYPERLINK("x") <teste> & texto',status:'pending'}, {user_id:'p2',date:'2026-09-01',type:'other',description:'OUTRO FUNCIONARIO',status:'approved'}];
     async function encode(blob) { return new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(blob);}); }
     const outputs = {};
-    for (const m of ['2026-09','2026-10','2026-02','2028-02']) outputs[m] = await encode(await buildTimesheet(source,p,entries,m,occurrences,'2026-09-25'));
+    for (const m of ['2026-09','2026-10','2026-02','2028-02']) outputs[m] = await encode(await buildTimesheet(source,p,entries,m,occurrences,'2026-09-25', [{id:'r',user_id:null,start_date:'2026-09-07',end_date:'2026-09-07',kind:'holiday',title:'Independência do Brasil',minutes:0,source:'',cancelled_at:null}]));
     let duplicate = false;
     try {await buildTimesheet(source,p,[entries[0],entries[0]],'2026-09',[]);} catch(e) {duplicate = /duplicadas/.test(e.message);}
     let invalid = false;
@@ -44,6 +46,9 @@ try {
     const helper=await zip.file('xl/worksheets/sheet1.xml').async('string');
     assert.doesNotMatch(helper,/Mateus|Liriel|Robson|Leonardo/);
     if(month==='2026-09') {
+      const calendar=await zip.file('xl/worksheets/calendario.xml').async('string');
+      assert.match(cell(calendar,'F8'),/Independência do Brasil/);
+      assert.match(cell(calendar,'C8'),/0h00m/);assert.match(cell(calendar,'E8'),/0h00m/);
       const numeric = ref => Number(cell(xml,ref).match(/<v>(.*?)<\/v>/)?.[1]);
       assert.ok(Math.abs(numeric('C13')-8/24)<1e-10);
       assert.ok(Math.abs(numeric('D13')-12/24)<1e-10);
@@ -54,14 +59,16 @@ try {
       assert.doesNotMatch(cell(xml,'A43'),/<v>/);
       const occ=await zip.file('xl/worksheets/ocorrencias.xml').async('string');
       assert.match(occ,/HYPERLINK/);assert.doesNotMatch(occ,/<f[ >]|OUTRO FUNCIONARIO/);
-      await fs.mkdir('/tmp/ponto-excel-qa',{recursive:true});
-      await fs.writeFile('/tmp/ponto-excel-qa/sample.xlsx',bytes);
+      const outputDir = path.join(os.tmpdir(), 'ponto-excel-qa');
+      await fs.mkdir(outputDir,{recursive:true});
+      await fs.writeFile(path.join(outputDir,'sample.xlsx'),bytes);
     }
     if(month==='2026-10') assert.match(cell(xml,'A43'),/<v>/);
     if(month==='2026-02') {assert.match(cell(xml,'A40'),/<v>/);assert.doesNotMatch(cell(xml,'A41'),/<v>/);}
     if(month==='2028-02') {assert.match(cell(xml,'A41'),/<v>/);assert.doesNotMatch(cell(xml,'A42'),/<v>/);}
   }
   // Exercise the actual download button handler, including multi-employee ZIP.
+  await page.route('**/rest/v1/rpc/is_admin', route => route.fulfill({status:200,contentType:'application/json',body:'true'}));
   const downloadPromise = page.waitForEvent('download');
   await page.evaluate(async()=>{const {exportReport}=await import('/src/lib/excelExport.ts');await exportReport([{id:'1',name:'Mesmo Nome',job_title:'Redes'},{id:'2',name:'Mesmo Nome',job_title:'Motorista'}],[],'2026-09',[]);});
   const download=await downloadPromise;

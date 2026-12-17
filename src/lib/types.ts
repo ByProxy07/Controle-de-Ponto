@@ -14,6 +14,7 @@ export interface Profile {
   hourly_rate: number;
   work_schedule: {
     daily_target_minutes: number;
+    daily_target_by_weekday?: Record<string, number>;
     lunch_break_minutes: number;
     work_days?: number[];
   };

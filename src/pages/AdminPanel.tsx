@@ -1,3 +1,5 @@
+import WorkCalendar from "@/components/WorkCalendar";
+import type { CalendarRule } from "@/lib/workCalendar";
 import PunchChangeRequests from "@/components/PunchChangeRequests";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -38,11 +40,13 @@ export default function AdminPanel() {
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("all");
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [calendar, setCalendar] = useState<CalendarRule[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState("");
   const [adjust, setAdjust] = useState<Adjustment | null>(null);
   const [editing, setEditing] = useState<Profile | null>(null);
@@ -50,20 +54,26 @@ export default function AdminPanel() {
   const load = useCallback(async () => {
     const version = ++generation.current;
     setLoading(true);
+    setLoadFailed(false);
     setError("");
     try {
-      const [p, e, o] = await Promise.all([
+      const [p, e, o, c] = await Promise.all([
         readRows<Profile>("profiles"),
         readRows<TimeEntry>("time_entries", { month }),
         readRows<Occurrence>("occurrences"),
+        readRows<CalendarRule>("work_calendar"),
       ]);
       if (version === generation.current) {
         setProfiles(p.sort((a, b) => a.name.localeCompare(b.name)));
         setEntries(e);
         setOccurrences(o);
+        setCalendar(c);
       }
     } catch (e) {
-      if (version === generation.current) setError(errorMessage(e));
+      if (version === generation.current) {
+        setError(errorMessage(e));
+        setLoadFailed(true);
+      }
     } finally {
       if (version === generation.current) setLoading(false);
     }
@@ -90,16 +100,19 @@ export default function AdminPanel() {
     (p) =>
       (selected === "all" || p.id === selected) &&
       (group === "all" || (p.account_kind ?? "team") === group) &&
-      `${p.name} ${p.account_kind === "driver" ? p.cpf_last4 : p.email} ${p.driver_company ?? ""}`
+      `${p.name} ${p.job_title ?? ""} ${p.account_kind === "driver" ? p.cpf_last4 : p.email} ${p.driver_company ?? ""}`
         .toLowerCase()
-        .includes(search.toLowerCase()),
+        .includes(search.trim().toLowerCase()),
   );
+  const missingJobTitles = people.filter((p) => !p.job_title?.trim());
   const visible = entries.filter((e) => people.some((p) => p.id === e.user_id));
   const rows = people.flatMap((p) =>
     summarizeMonth(
       visible.filter((e) => e.user_id === p.id),
       month,
       p,
+      new Date(),
+      calendar,
     ),
   );
   async function saveAdjustment(e: React.FormEvent) {
@@ -133,8 +146,8 @@ export default function AdminPanel() {
     try {
       await rpc("clock_profile", {
         p_id: editing.id,
-        p_name: editing.name,
-        p_job: editing.job_title,
+        p_name: editing.name.trim(),
+        p_job: editing.job_title?.trim() || null,
         p_active: editing.active,
         p_start: editing.attendance_start,
       });
@@ -148,6 +161,7 @@ export default function AdminPanel() {
     }
   }
   async function exportData() {
+    if (!profile?.active || profile.role !== "admin") return;
     setBusy(true);
     setError("");
     try {
@@ -156,6 +170,7 @@ export default function AdminPanel() {
         visible,
         month,
         occurrences.filter((o) => people.some((p) => p.id === o.user_id)),
+        calendar,
       );
     } catch (e) {
       setError(errorMessage(e));
@@ -163,10 +178,10 @@ export default function AdminPanel() {
       setBusy(false);
     }
   }
-  if (!profile) return null;
+  if (!profile?.active || profile.role !== "admin") return null;
   return (
     <main className="max-w-7xl mx-auto p-4 sm:p-8 space-y-5">
-      <header className="flex justify-between gap-3">
+      <header className="workspace-header flex justify-between items-start gap-3">
         <div>
           <p className="text-emerald-700 font-medium">Gestão da equipe</p>
           <h1 className="text-2xl font-bold">Controle de Ponto</h1>
@@ -178,17 +193,19 @@ export default function AdminPanel() {
           Sair
         </Button>
       </header>
-      <nav className="flex flex-wrap gap-2">
+      <nav aria-label="Gestão da equipe" className="workspace-nav flex flex-wrap gap-2">
         {[
           ["reports", "Relatórios"],
           ["entries", "Marcações"],
           ["people", "Colaboradores"],
+          ["calendar", "Calendário e abonos"],
           ["occ", "Ausências e documentos"],
           ["changes", "Pedidos de ponto"],
         ].map(([key, label]) => (
           <Button
             key={key}
             variant={tab === key ? "primary" : "secondary"}
+            aria-current={tab === key ? "page" : undefined}
             onClick={() => setTab(key)}
           >
             {label}
@@ -239,11 +256,12 @@ export default function AdminPanel() {
         <label className="field">
           Colaborador
           <select
+            aria-label="Colaborador"
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
           >
             <option value="all">Todos, inclusive administradores</option>
-            {profiles.map((p) => (
+            {profiles.filter((p) => group === "all" || (p.account_kind ?? "team") === group).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
                 {!p.active ? " · Inativo" : ""}
@@ -254,13 +272,22 @@ export default function AdminPanel() {
         <label className="field">
           Pesquisar
           <input
-            placeholder="Nome, e-mail ou final do CPF"
+            placeholder="Nome, cargo, e-mail ou CPF final"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
       </div>
-      {!loading && !error && tab === "reports" && (
+      <div className="flex flex-wrap items-center justify-between gap-2 no-print text-sm text-slate-600">
+        <p role="status">{loading ? "Atualizando lista…" : `${people.length} colaborador(es) neste filtro`}</p>
+        {(search || selected !== "all" || group !== "all") && (
+          <Button variant="outline" size="sm" onClick={() => { setSearch(""); setSelected("all"); setGroup("all"); }}>Limpar filtros</Button>
+        )}
+      </div>
+      {!loading && !loadFailed && people.length === 0 && (
+        <p className="panel">Nenhum colaborador encontrado. Revise os filtros ou a pesquisa.</p>
+      )}
+      {!loading && !loadFailed && tab === "reports" && (
         <>
           <div className="grid sm:grid-cols-3 gap-3">
             <div className="panel">
@@ -282,9 +309,22 @@ export default function AdminPanel() {
               </strong>
             </div>
           </div>
+          {missingJobTitles.length > 0 && (
+            <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3 no-print" aria-label="Cargos pendentes">
+              <div>
+                <h2 className="font-semibold text-amber-950">Complete os cargos antes de exportar</h2>
+                <p className="text-sm text-amber-900">Sem o cadastro, o Excel exibirá “Não informado” no campo cargo.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {missingJobTitles.map((p) => (
+                  <Button key={p.id} variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ ...p })}>Preencher cargo: {p.name}</Button>
+                ))}
+              </div>
+            </section>
+          )}
           <div className="flex gap-3">
             <Button disabled={busy || !people.length} onClick={exportData}>
-              Exportar Excel
+              {busy ? "Preparando planilha…" : "Exportar Excel"}
             </Button>
             <Button variant="outline" onClick={() => window.print()}>
               Imprimir / PDF
@@ -300,8 +340,10 @@ export default function AdminPanel() {
                     ? "Motorista"
                     : "Colaborador"}
               </h2>
+              <p className="text-sm text-slate-600 mb-3">Cargo: {p.job_title?.trim() || "Não informado"}</p>
               <TimeSheet
                 profile={p}
+                calendar={calendar}
                 month={month}
                 entries={visible.filter((e) => e.user_id === p.id)}
               />
@@ -309,7 +351,7 @@ export default function AdminPanel() {
           ))}
         </>
       )}
-      {!loading && !error && tab === "entries" && (
+      {!loading && !loadFailed && tab === "entries" && (
         <section className="panel space-y-4">
           <Button
             disabled={!people.some((p) => p.active)}
@@ -413,7 +455,7 @@ export default function AdminPanel() {
           {!visible.length && <p>Nenhuma marcação neste filtro.</p>}
         </section>
       )}
-      {!loading && !error && tab === "people" && (
+      {!loading && !loadFailed && tab === "people" && (
         <section className="panel">
           <h2 className="font-bold mb-3">Ativação e cadastro</h2>
           <p className="text-sm text-slate-500 mb-4">
@@ -424,7 +466,7 @@ export default function AdminPanel() {
             <table className="w-full">
               <thead>
                 <tr>
-                  {["Nome", "Identificação", "Perfil", "Situação", "Ação"].map(
+                  {["Nome", "Cargo", "Identificação", "Perfil", "Situação", "Ação"].map(
                     (v) => (
                       <th key={v}>{v}</th>
                     ),
@@ -435,6 +477,7 @@ export default function AdminPanel() {
                 {people.map((p) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
+                    <td>{p.job_title?.trim() || <span className="text-amber-800">Não informado</span>}</td>
                     <td>
                       {p.account_kind === "driver"
                         ? `CPF final ${p.cpf_last4 ?? "—"}${p.driver_company ? ` · ${p.driver_company}` : ""}`
@@ -467,6 +510,7 @@ export default function AdminPanel() {
           </div>
         </section>
       )}
+      {tab === "calendar" && <WorkCalendar rules={calendar} profiles={profiles} month={month} admin onRefresh={load} />}
       {tab === "changes" && <PunchChangeRequests admin profile={profile} profiles={people} month={month} onRefresh={load} />}
       {tab === "occ" && (
         <Occurrences
@@ -507,7 +551,7 @@ export default function AdminPanel() {
                 value={adjust.user}
                 onChange={(e) => setAdjust({ ...adjust, user: e.target.value })}
               >
-                {profiles.filter((p) => p.active).map((p) => (
+                {profiles.filter((p) => p.active || p.id === adjust.user).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -623,12 +667,15 @@ export default function AdminPanel() {
               Cargo
               <input
                 value={editing.job_title ?? ""}
+                aria-describedby="job-title-help"
+                placeholder="Ex.: Assistente administrativo"
                 maxLength={120}
                 onChange={(e) =>
                   setEditing({ ...editing, job_title: e.target.value })
                 }
               />
             </label>
+            <p id="job-title-help" className="text-xs text-slate-500">Este cargo será preenchido automaticamente na folha de ponto em Excel.</p>
             <label className="field">
               Início do controle de ponto
               <input

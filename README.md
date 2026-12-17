@@ -32,6 +32,14 @@ Leia primeiro **INSTALACAO.md**. A aplicação agora depende da migração de se
 
 ## Desenvolvimento
 
+### Acesso às marcações e relatórios
+
+- Colaboradores e motoristas registram e consultam os próprios pontos e solicitam correções ou inclusão de marcações esquecidas. Os pedidos só alteram os registros após aprovação do coordenador.
+- A tela do colaborador usa “Minhas marcações”, sem planilha, exportação Excel ou botões de impressão/PDF. Coordenadores ativos mantêm os relatórios e as exportações.
+- O fluxo de exportação consulta `is_admin()` no Supabase antes de gerar o arquivo. As políticas RLS e as funções do banco controlam a leitura dos registros, a edição e a aprovação; permissões não são concedidas pelo cargo informado no cadastro.
+- A geração do Excel acontece no navegador. Esta restrição retira a exportação do fluxo do colaborador, mas não impede copiar informações que ele pode visualizar. Arquivos editados fora do sistema não alteram os registros oficiais.
+- Esta atualização utiliza as migrações de segurança e de pedidos já existentes; não adiciona migração. Os testes de banco são locais e não comprovam quais migrações estão aplicadas no ambiente publicado.
+
 Requer Node.js 22.12+ (ou 24 LTS) e npm.
 
 ```bash

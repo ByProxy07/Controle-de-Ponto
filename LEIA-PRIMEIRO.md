@@ -1,116 +1,81 @@
-# Atualização do sistema de ponto — 14/10/2026
+# Calendário SETRE / Salvador, abonos e jornada semanal
+Atualização de 14/10/2026. Aplicar sobre a versão atualizada com o pacote atualizacao-ponto-simples, derivada de project (4).zip. Pacote parcial, sem dependências ou chaves.
 
-Preparada a partir do arquivo project (4).zip enviado por Moisés. Este é um pacote parcial: copie sobre o projeto existente. Não é um sistema completo para instalar do zero.
+## Resultado
+- Calendário compartilhado pela equipe e motoristas, com 14 feriados de 2026 cadastrados. Os feriados zeram a carga prevista do dia e não criam entradas ou saídas fictícias.
+- Coordenador pode cadastrar dispensa / abono integral, recesso de vários dias, abono parcial, informação ou suspensão de expediente com compensação. Pode aplicar a todos ou a um colaborador por lançamento; para vários colaboradores específicos, faça um lançamento para cada um.
+- Nome e observação são opcionais. Datas, tratamento e quantidade de horas no abono parcial são necessários.
+- Cancelamento desativa o lançamento e recalcula os saldos; mantém a auditoria. Para corrigir um período, cancele e cadastre o período correto.
+- Relatórios do coordenador e espelho do colaborador usam as mesmas regras. Motoristas usam esse calendário nos relatórios e exportações, mantendo sua tela simples de marcação.
+- Excel mantém o modelo original, seus campos de assinatura e as marcações reais. A nova aba Calendário e abonos mostra cada dia, horas trabalhadas, carga prevista, abono parcial, saldo e descrição. Na folha principal há uma indicação dessa aba.
 
-## O que mudou
+## Jornada da equipe SETRE
+Foi considerada a jornada já informada de 08h às 18h:
 
-- Coordenador ativo pode ajustar ou incluir seu próprio ponto diretamente em Meu ponto → Ajustar meu ponto. Também continua podendo revisar e adicionar marcações em Coordenador → Marcações. Não depende de outro aprovador.
-- Justificativa dos ajustes e parecer nas aprovações/recusas são opcionais para coordenadores. Descrição de ocorrência também é opcional para o coordenador.
-- Colaboradores e motoristas podem selecionar Ponto esquecido, escolher o dia (inclusive anterior), entrada/saída e horário, preencher a justificativa e enviar para aprovação.
-- Aprovar um ponto esquecido insere a marcação no espelho e no Excel; recusar não cria marcação. Enquanto pendente, o horário solicitado não conta na jornada.
-- Correção de uma marcação existente continua disponível para colaboradores, sujeita à aprovação.
-- Coordenador pode resolver seus pedidos antigos na aba Pedidos de ponto, inclusive os que antes dependiam de outro administrador.
-- A aba Histórico de alterações foi removida. A auditoria permanece no banco, sem exclusão de registros.
-- A antiga aba de solicitações foi renomeada para Ausências e documentos. Essa área não insere marcações: use o novo fluxo de ponto esquecido para isso.
+| Dias | Almoço previsto | Carga de trabalho |
+|---|---|---|
+| Segunda e sexta | 1h30 | 8h30 por dia |
+| Terça, quarta e quinta | 1h | 9h por dia |
+| Semana completa | — | 44h |
 
-Data, horário, tipo de marcação e identificação do colaborador continuam necessários. Nome e início do controle no cadastro permanecem necessários para identificar a pessoa e calcular a jornada. O preenchimento das justificativas dos colaboradores continua obrigatório. A marcação normal com o botão Bater ponto continua usando horário do servidor e geolocalização; esta atualização não muda essa regra.
+O sistema calcula o trabalho pelas marcações reais, sem descontar almoço duas vezes nem preencher almoço automaticamente. A regra vale para perfis account_kind=team que usam a carga padrão anterior de 528 minutos (média de 8h48). Perfis com carga personalizada mantêm essa configuração; se houver daily_target_by_weekday no work_schedule, a configuração individual por dia prevalece. Motoristas mantêm sua jornada anterior: foi confirmado o mesmo calendário, mas não a mesma escala de almoço.
 
-## 1 — No Windows: faça uma cópia
+Os cálculos são refeitos também para meses anteriores: feriados e nova distribuição semanal passam a refletir no espelho ao abrir o mês. Não há alteração das marcações antigas. Se algum colaborador tiver outra escala, é necessário manter a configuração individual correta antes de usar os saldos.
 
-Feche o terminal que está executando o projeto, se houver. Copie a pasta atual C:\Users\moises.almeida\Downloads\project para uma pasta de backup, por exemplo project-backup-20261014. Preserve seu .env e configurações existentes.
+## Pontos facultativos, Dia do Servidor e recesso
+O cadastro inicial NÃO é uma afirmação de que todas as dispensas da SETRE já foram publicadas ou incluídas. Há 14 feriados e registros informativos de suspensões confirmadas. Consulte FONTES-E-DATAS.md.
 
-## 2 — Copie os arquivos do ZIP
+O dia 28/10/2026 aparece como informação para confirmar a data efetiva do Dia do Servidor. Não recebe abono automático: a dispensa pode ser transferida pelo órgão. Não foi presumido recesso de fim de ano nem Carnaval. Quando a chefia confirmar uma dispensa, cadastre a data real como Dispensa / abono integral. O cadastro permite outros anos, mas os feriados iniciais são apenas de 2026; não há sincronização automática com o Diário Oficial.
 
-Extraia este ZIP e copie as pastas src, supabase e tests para a raiz do projeto, onde está package.json. Mescle as pastas e confirme a substituição dos arquivos de mesmo nome. Não apague as pastas antigas nem coloque uma segunda pasta de projeto dentro da primeira.
+Suspensão com compensação NÃO é abono. A opção Sem expediente a compensar mantém a carga prevista para não apagar horas que precisam ser repostas. O sistema não distribui automaticamente reposições nem transfere saldo entre meses. A chefia segue a instrução normativa aplicável. Para uma dispensa efetivamente sem reposição, use Dispensa / abono integral.
 
-São cinco arquivos de aplicação, um SQL novo e dois arquivos de testes. Não há mudança de package.json, dependências, .env, chaves, Edge Functions ou configuração HTTPS.
+## Regras de cálculo
+- Feriado/dispensa integral: carga prevista zero; trabalho efetivamente registrado é preservado.
+- Abono parcial: cobre até as horas faltantes da carga prevista, sem criar saldo positivo artificial. Se houver dois abonos parciais sobrepostos, vale o maior por dia (não a soma); para abonar um total maior, cancele e cadastre o total correto.
+- Feriado mais abono parcial: não há crédito duplicado.
+- Futuro, dias fora da escala e anteriores ao início do controle não recebem crédito de abono.
+- Marcações incompletas continuam sinalizadas para revisão, mesmo em dia com abono. Complete/corrija a marcação quando necessário.
+- Aprovar uma ocorrência de ausência ou documento não abona automaticamente: o coordenador deve cadastrar o abono na nova aba.
 
-## 3 — Execute o SQL no Supabase
+## Instalação — primeiro no Windows
+1. Faça uma cópia da pasta atual project.
+2. Extraia este ZIP. Copie as pastas src, supabase e tests para a raiz do projeto (onde está package.json), mesclando as pastas e substituindo os arquivos de mesmo nome. Não apague as pastas existentes.
+3. Preserve .env, package.json, package-lock.json, Nginx e configurações existentes. Nenhuma chave foi incluída ou alterada. Não há necessidade de reinstalar dependências.
 
-No VS Code, abra supabase/migrations/20261014120000_simple_punch_requests.sql e copie TODO o conteúdo.
+## SQL — antes de publicar o site
+No VS Code, abra:
 
-No Supabase do sistema de ponto (o mesmo banco já utilizado): SQL Editor → nova consulta → cole o conteúdo → Run.
+supabase/migrations/20261014150000_work_calendar.sql
 
-Execute somente esse novo arquivo. Ele pressupõe que a atualização de pedidos de alteração de 07/10 já foi aplicada. Inclui a regra de ajuste próprio e motivo opcional; não é preciso executar de novo os arquivos de 07/10 ou 13/10. Não use o banco local ponto_estudo.
+Copie TODO o conteúdo para uma nova consulta no SQL Editor do Supabase usado pelo sistema e execute. Não execute no banco local de estudo. Execute somente esse SQL novo; não reexecute migrações antigas.
 
-A consulta é uma transação e pode ser reaplicada. Adiciona campos e índice para os novos pedidos e atualiza funções; não apaga usuários, pedidos, marcações ou auditoria. Se houver erro, pare antes de publicar e envie a mensagem. Não rode migrações antigas por cima dessa atualização: elas podem restaurar regras anteriores.
+A consulta cria a tabela e funções do calendário, permissões, auditoria e os feriados iniciais. Não apaga ponto ou usuários. Pode ser reaplicada sem duplicar feriados nem reativar feriado cancelado. Se houver erro, pare e envie a mensagem antes de publicar. Use o procedimento de backup do banco da empresa antes da instalação; o backup dos arquivos do site não é backup do Supabase.
 
-Faça o backup do banco pelo procedimento da empresa antes de uma alteração em produção. O backup dos arquivos do site na etapa 5 não substitui o backup do banco.
-
-## 4 — Gere a versão no Windows
-
-No PowerShell do computador, não no SSH do Ubuntu:
-
+## Compilar — PowerShell do Windows
 ```powershell
 cd "C:\Users\moises.almeida\Downloads\project"
 npm run build
 ```
+Só envie se terminar sem erro. Não há dist pronta neste pacote: a compilação local usa suas configurações existentes.
 
-Só prossiga se terminar sem erro. A dist precisa ser gerada no seu projeto com sua configuração existente. Este pacote não contém dist pronta.
-
-## 5 — Envie para uma pasta temporária
-
-No MESMO PowerShell do Windows:
-
+## Enviar — mesmo PowerShell
 ```powershell
-$PontoUpload = "ponto-simples-$(Get-Date -Format yyyyMMdd-HHmmss)"
+$PontoUpload = "ponto-calendario-$(Get-Date -Format yyyyMMdd-HHmmss)"
 scp -r ./dist "moises.almeida@10.18.0.122:/home/moises.almeida/$PontoUpload"
 Write-Output $PontoUpload
 ```
+Digite a senha e anote o nome completo ponto-calendario-... exibido. Enviar para a pasta temporária não publica o site. Informe esse nome na conversa para receber o bloco de backup e publicação com o caminho exato. O destino final permanece /var/www/controle-ponto. Não é necessário mexer nos containers de GLPI ou PostgreSQL.
 
-Digite a senha do servidor. Anote o nome ponto-simples-... exibido. O envio para essa pasta ainda não atualiza o site.
+## Conferência após publicar
+Abra https://ponto.intranet.setre/ e use Ctrl+F5.
 
-Conecte ao Ubuntu:
+Coordenador → Calendário e abonos → selecione o mês no filtro superior. Para uma semana de recesso autorizado: Aplicar a Todos → Dispensa / abono integral → datas inicial e final → nome opcional → Salvar calendário. Confira o mês do recesso nos relatórios. Se atravessar o ano, confira os dois meses.
 
-```powershell
-ssh moises.almeida@10.18.0.122
-```
+Para duas horas abonadas em um dia: selecione a pessoa → Abono parcial → mesma data inicial/final → 02:00 → Salvar calendário. Confira o espelho e a aba Calendário e abonos no Excel. Use uma conta de teste na primeira conferência.
 
-No terminal do Ubuntu, cole este bloco. Quando solicitado, cole SOMENTE o nome ponto-simples-... que anotou:
+A alteração do banco vale para todos os sites que usam esse Supabase, mas os arquivos do site precisam ser publicados em cada ambiente. Para Vercel, envie as alterações à branch Git conectada e aguarde o deploy; publicação na intranet não atualiza a Vercel.
 
-```bash
-(
-  set -eu
-  read -r -p 'Nome da pasta enviada (ponto-simples-...): ' PONTO_PASTA
-  case "$PONTO_PASTA" in
-    ponto-simples-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
-    *) printf 'Nome inválido. Nenhuma publicação feita.\n'; exit 1 ;;
-  esac
-  PONTO_STAGE="$HOME/$PONTO_PASTA"
-  PONTO_DEST="/var/www/controle-ponto"
-  PONTO_BACKUP="$HOME/ponto-backup-$(date +%Y%m%d-%H%M%S)"
-  test -f "$PONTO_STAGE/index.html"
-  test -d "$PONTO_STAGE/assets"
-  sudo cp -a "$PONTO_DEST" "$PONTO_BACKUP"
-  sudo mkdir -p "$PONTO_DEST/assets"
-  sudo cp -a "$PONTO_STAGE/assets/." "$PONTO_DEST/assets/"
-  sudo chmod -R a+rX "$PONTO_DEST/assets"
-  sudo install -m 644 "$PONTO_STAGE/index.html" "$PONTO_DEST/index.html.novo"
-  sudo mv "$PONTO_DEST/index.html.novo" "$PONTO_DEST/index.html"
-  printf 'Publicado. Backup dos arquivos do site: %s\n' "$PONTO_BACKUP"
-)
-```
+## Validação
+94 testes automatizados passaram, incluindo cálculo semanal, feriados, abonos, sobreposição, cancelamento, acesso ao banco e idempotência. Compilação e ESLint passaram. Testes de navegador com API simulada verificaram cadastro/cancelamento do calendário e reflexo no espelho, além dos fluxos anteriores de ponto. A exportação Excel foi testada para preservação do modelo e inclusão da aba de calendário, com feriado zerando carga e saldo.
 
-O procedimento mantém os assets anteriores e troca index.html por último. Não altera Nginx, HTTPS nem os containers GLPI/PostgreSQL. Se não aparecer Publicado, envie a saída para conferência.
-
-## 6 — Confira no navegador
-
-Abra https://ponto.intranet.setre/ e pressione Ctrl+F5.
-
-Coordenador: Meu ponto → Ajustar meu ponto → escolha corrigir horário registrado ou Ponto esquecido → informe data, tipo e horário → Salvar marcação. A justificativa pode ficar vazia. Para a equipe, use Coordenador → Marcações.
-
-Colaborador/motorista: Ajustar / ponto esquecido → Ponto esquecido → escolha a data anterior, tipo e horário → justifique → Enviar solicitação. O motorista encontra a opção abaixo de seus pontos do dia.
-
-Coordenador: Pedidos de ponto → selecione o mês da data solicitada → confira o colaborador e horário → Aprovar alteração → Confirmar decisão. Parecer pode ficar vazio. Para recusar, use Recusar alteração e confirme. Confira o espelho e a exportação após aprovação.
-
-Atenção aos filtros: um pedido de setembro aparece no filtro de setembro, mesmo se enviado em outubro. Pedidos com marcação já existente, datas futuras, anteriores ao início do controle, conta inativa ou horários fora de ordem são bloqueados. Se a jornada mudou após o pedido, a aprovação pode ser impedida para evitar sobrescrever ou duplicar uma marcação. Recuse o pedido conflitante e corrija o ponto ou peça nova solicitação.
-
-## Vercel
-
-Essa publicação só atualiza a intranet. Para Vercel, envie os arquivos atualizados à branch Git conectada ao projeto e aguarde o deploy. Se os dois sites usam o mesmo Supabase, aplique o SQL apenas uma vez nesse banco. Nenhuma mudança de rota é necessária nesta entrega.
-
-## Verificações realizadas
-
-86 testes automatizados passaram, incluindo os fluxos de autorização e os novos pedidos no PostgreSQL de testes. Compilação TypeScript/Vite e ESLint dos cinco arquivos modificados passaram. Teste de navegador com API simulada passou para colaborador, coordenador e motorista em tela de celular: reenvio, correção, pedido esquecido, aprovação sem parecer, atualização do espelho, recusa, ajuste próprio direto e ausência da aba de histórico.
-
-Os testes não acessaram o Supabase real. Esta entrega não executou SQL nem publicou arquivos no servidor da empresa. Faça uma conferência com conta de teste após instalar.
+Nenhuma consulta foi executada no banco real e nenhum arquivo foi publicado no servidor por esta entrega.

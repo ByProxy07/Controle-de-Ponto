@@ -101,6 +101,7 @@ try {
     if (address.pathname.includes("/rest/v1/rpc/")) {
       const name = address.pathname.split("/").at(-1);
       const args = req.postDataJSON();
+      if (name === "is_admin") return fulfill(true);
       rpcCalls.push({ name, args });
       if (name === "clock_punch") {
         const record = {
@@ -116,6 +117,10 @@ try {
         entries.push(record);
         return fulfill([record]);
       }
+      if (name === "clock_profile") {
+        const person = profiles.find((p) => p.id === args.p_id);
+        Object.assign(person, {name: args.p_name, job_title: args.p_job, active: args.p_active, attendance_start: args.p_start});
+      }
       return fulfill(null);
     }
     if (failReads && address.pathname.includes("/rest/v1/"))
@@ -127,13 +132,21 @@ try {
     if (address.pathname.endsWith("/time_entries")) return fulfill(entries);
     if (
       address.pathname.endsWith("/occurrences") ||
-      address.pathname.endsWith("/audit_events")
+      address.pathname.endsWith("/audit_events") ||
+      address.pathname.endsWith("/work_calendar")
     )
       return fulfill([]);
     return fulfill({ message: "External request blocked by test" }, 400);
   });
   await page.goto("http://127.0.0.1:4173");
   await page.getByRole("button", { name: "Entrar", exact: true }).waitFor();
+  await page.getByRole('button', {name:'Modo escuro',exact:true}).click();
+  assert.equal(await page.locator('html').evaluate(el => el.classList.contains('dark')), true);
+  await page.reload();
+  await page.getByRole('button', {name:'Modo escuro',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button', {name:'Modo escuro',exact:true}).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(2, 6, 23)');
+  console.log('PASS modo escuro persiste ao recarregar');
   await page.getByRole("button", { name: "Criar conta", exact: true }).click();
   await page.getByLabel("Nome completo").waitFor();
   assert.equal(await page.getByText("Coordenador", { exact: true }).count(), 0);
@@ -194,20 +207,20 @@ try {
   await page.getByRole("button", { name: "Marcações", exact: true }).click();
   await page
     .getByRole("button", {
-      name: "Adicionar marcação justificada",
+      name: "Adicionar marcação",
       exact: true,
     })
     .click();
   await page.getByRole("dialog").waitFor();
   await page
-    .getByLabel("Justificativa obrigatória")
+    .getByLabel("Justificativa (opcional)")
     .fill("Correção solicitada pelo colaborador");
   await page.getByLabel("Data", { exact: true }).fill("2026-01-05");
   await page
-    .getByRole("button", { name: "Salvar com histórico", exact: true })
+    .getByRole("button", { name: "Salvar", exact: true })
     .click();
   await page
-    .getByText("Ajuste salvo com histórico e justificativa.", { exact: true })
+    .getByText("Marcação salva.", { exact: true })
     .waitFor();
   assert.ok(
     rpcCalls.some(
@@ -216,13 +229,36 @@ try {
         c.args.p_reason === "Correção solicitada pelo colaborador",
     ),
   );
-  console.log("PASS ajuste encaminha motivo obrigatório");
+  console.log("PASS ajuste encaminha motivo informado");
+  profiles[1].job_title = null;
+  await page.getByRole('button', {name:'Relatórios', exact:true}).click();
+  await page.getByRole('button', {name:'Atualizar', exact:true}).click();
+  await page.getByRole('button', {name:'Preencher cargo: Colaborador Teste', exact:true}).click();
+  await page.getByLabel('Cargo', {exact:true}).fill('  Analista de suporte  ');
+  await page.getByRole('dialog').getByRole('button', {name:'Salvar',exact:true}).click();
+  await page.getByText('Cadastro atualizado.', {exact:true}).waitFor();
+  assert.ok(rpcCalls.some(c => c.name === 'clock_profile' && c.args.p_job === 'Analista de suporte'));
+  await page.getByPlaceholder('Nome, cargo, e-mail ou CPF final').fill('Analista de suporte');
+  await page.getByText('1 colaborador(es) neste filtro', {exact:true}).waitFor();
+  const cargoDownload = page.waitForEvent('download');
+  await page.getByRole('button', {name:'Exportar Excel',exact:true}).click();
+  const cargoWorkbook = new ExcelJS.Workbook();
+  await cargoWorkbook.xlsx.readFile(await (await cargoDownload).path());
+  assert.equal(cargoWorkbook.getWorksheet('FOLHA DE PONTO').getCell('C6').value, 'Analista de suporte');
+  await page.route('**/folha-ponto-modelo-*.xlsx', route => route.fulfill({status:500,body:'Falha simulada'}));
+  await page.getByRole('button', {name:'Exportar Excel',exact:true}).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('button', {name:'Exportar Excel',exact:true}).count(), 1);
+  await page.unroute('**/folha-ponto-modelo-*.xlsx');
+  await page.getByRole('button', {name:'Limpar filtros',exact:true}).click();
+  console.log('PASS cargo salvo e exportado, busca por cargo e relatório preservado após falha');
   await page
     .getByRole("button", { name: "Colaboradores", exact: true })
     .click();
   await page.getByText("Ativação e cadastro", { exact: true }).waitFor();
   console.log("PASS gestão de colaboradores");
   await page.getByLabel('Grupo',{exact:true}).selectOption('driver');
+  assert.equal(await page.getByLabel('Colaborador', {exact:true}).locator('option').count(), 2);
   await page.getByRole('cell',{name:'CPF final 4725',exact:true}).waitFor();
   assert.equal(await page.getByRole('cell',{name:'Colaborador Teste',exact:true}).count(),0);
   assert.equal(await page.getByText('opaque@motoristas.invalid',{exact:true}).count(),0);
@@ -231,11 +267,20 @@ try {
   await page.getByRole('button',{name:'Salvar novo PIN',exact:true}).click();await page.getByText('PIN redefinido.',{exact:true}).waitFor();
   assert.ok(rpcCalls.some(c=>c.name==='driver-auth'&&c.args.action==='reset-pin'&&c.args.userId===profiles[2].id));
   console.log('PASS filtro de motoristas e redefinição de PIN no painel');
+  await page.getByRole('button', {name:'Atualizar',exact:true}).click();
+  await page.getByRole('cell',{name:'CPF final 4725',exact:true}).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({path:'visual-desktop.png',fullPage:true});
+  assert.equal(await page.locator('.panel').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(15, 23, 42)');
+  await page.emulateMedia({media:'print'});
+  assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+  assert.equal(await page.locator('.panel').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+  await page.emulateMedia({media:'screen'});
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Meu ponto", exact: true }).click();
   await page.getByRole("button", { name: "Solicitações", exact: true }).click();
   await page
-    .getByText("Solicitar ajuste ou justificar ausência", { exact: true })
+    .getByText("Justificar ausência ou enviar documento", { exact: true })
     .waitFor();
   assert.equal(
     await page.evaluate(
@@ -244,6 +289,12 @@ try {
     false,
   );
   console.log("PASS tela móvel de solicitações sem transbordamento");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({path:'visual-mobile.png',fullPage:true});
+  await page.getByRole('button', {name:'Modo escuro',exact:true}).click();
+  assert.equal(await page.locator('html').evaluate(el => el.classList.contains('dark')), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('ponto-theme')), 'light');
+  console.log('PASS tema escuro no painel e no celular, impressão clara e retorno ao modo claro');
   failReads = true;
   await page.getByRole("button", { name: "Atualizar", exact: true }).click();
   await page.getByRole("alert").waitFor();

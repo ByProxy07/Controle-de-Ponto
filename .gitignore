@@ -21,3 +21,14 @@ dist-ssr
 *.sln
 *.sw?
 .env
+.env.*
+!.env.example
+.vercel/
+
+# Capturas geradas pelos testes de interface
+/visual-desktop.png
+/visual-mobile.png
+/admin-change.png
+/employee-change.png
+/driver-change.png
+/tests/screenshots/

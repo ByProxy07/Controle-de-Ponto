@@ -109,6 +109,7 @@ try {
     if (address.pathname.includes("/auth/v1/user")) return fulfill(user);
     if (address.pathname.includes("/auth/v1/logout")) return fulfill({});
     if (address.pathname.endsWith("/profiles")) return fulfill(profile);
+    if (address.pathname.endsWith("/punch_change_requests")) return fulfill([]);
     if (address.pathname.endsWith("/time_entries"))
       return failRead
         ? fulfill({ message: "Falha simulada" }, 503)
@@ -131,6 +132,8 @@ try {
   });
   await page.goto("http://127.0.0.1:4174/motoristas");
   await page.getByRole("button", { name: "ENTRAR", exact: true }).waitFor();
+  await page.getByRole('button', {name:'Modo escuro',exact:true}).click();
+  assert.equal(await page.locator('html').evaluate(el => el.classList.contains('dark')), true);
   assert.equal(await page.locator("input[type=email]").count(), 0);
   assert.ok(
     (

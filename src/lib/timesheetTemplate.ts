@@ -1,5 +1,6 @@
 import JSZip from "jszip";
-import { dayKey, formatTime, ORDER } from "./timeUtils";
+import type { CalendarRule } from "./workCalendar";
+import { dayKey, formatTime, formatDuration, summarizeMonth, ORDER } from "./timeUtils";
 import { OCCURRENCE_TYPES, type Profile, type TimeEntry, type Occurrence } from "./types";
 
 const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -51,7 +52,7 @@ export function reportFileName(profile: Pick<Profile, "name">, month: string) {
 }
 
 /** Change worksheet values while preserving the model's drawings and print layout. */
-export async function buildTimesheet(template: ArrayBuffer, profile: Profile, entries: TimeEntry[], month: string, occurrences: Occurrence[], today = dayKey()): Promise<Blob> {
+export async function buildTimesheet(template: ArrayBuffer, profile: Profile, entries: TimeEntry[], month: string, occurrences: Occurrence[], today = dayKey(), calendar: CalendarRule[] = []): Promise<Blob> {
   if (!/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("Selecione um mês válido.");
   const zip = await JSZip.loadAsync(template);
   async function read(path: string) {
@@ -131,6 +132,24 @@ export async function buildTimesheet(template: ArrayBuffer, profile: Profile, en
     const tab = workbook.createElementNS(NS, "sheet"); tab.setAttribute("name", "Ocorrências"); tab.setAttribute("sheetId", "100"); tab.setAttributeNS(DOC_REL, "r:id", "rIdOccurrences"); elements(workbook, "sheets")[0].append(tab);
     const rel = rels.createElementNS(REL, "Relationship"); rel.setAttribute("Id", "rIdOccurrences"); rel.setAttribute("Type", `${DOC_REL}/worksheet`); rel.setAttribute("Target", "worksheets/ocorrencias.xml"); rels.documentElement.append(rel);
     const part = content.createElementNS(content.documentElement.namespaceURI, "Override"); part.setAttribute("PartName", "/xl/worksheets/ocorrencias.xml"); part.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"); content.documentElement.append(part);
+  }
+  if (calendar.length) {
+    const summary = summarizeMonth(entries.filter(e => e.user_id === profile.id), month, profile, new Date(`${today}T12:00:00-03:00`), calendar);
+    const details = parse(`<worksheet xmlns="${NS}"><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="5" width="20" customWidth="1"/><col min="6" max="6" width="70" customWidth="1"/></cols><sheetData/></worksheet>`);
+    ["Data", "Trabalhado", "Carga prevista", "Abono parcial", "Saldo previsto", "Calendário / situação"].forEach((v,i)=>setCell(details, `${"ABCDEF"[i]}1`,v));
+    summary.forEach((d,i)=>{
+      const pending = d.status === 'partial' || (d.date === today && d.status === 'empty');
+      const values = [d.date.split('-').reverse().join('/'),formatDuration(d.workedMinutes),formatDuration(d.expectedMinutes),formatDuration(d.creditedMinutes),pending ? 'Em aberto' : formatDuration(d.balanceMinutes),d.calendarLabels.join(' · ') + (d.status==='partial' ? ' · Revisar marcações' : '')];
+      values.forEach((v,col)=>setCell(details,`${"ABCDEF"[col]}${i+2}`,v));
+    });
+    const total = summary.length+2;
+    setCell(details,`A${total}`,'TOTAL');
+    ["workedMinutes","expectedMinutes","creditedMinutes","balanceMinutes"].forEach((key,i)=>setCell(details,`${"BCDE"[i]}${total}`,formatDuration(summary.reduce((n,d)=>n+d[key as "workedMinutes"],0))));
+    zip.file('xl/worksheets/calendario.xml',serialize(details));
+    const tab=workbook.createElementNS(NS,'sheet');tab.setAttribute('name','Calendário e abonos');tab.setAttribute('sheetId','101');tab.setAttributeNS(DOC_REL,'r:id','rIdCalendar');elements(workbook,'sheets')[0].append(tab);
+    const rel=rels.createElementNS(REL,'Relationship');rel.setAttribute('Id','rIdCalendar');rel.setAttribute('Type',`${DOC_REL}/worksheet`);rel.setAttribute('Target','worksheets/calendario.xml');rels.documentElement.append(rel);
+    const part=content.createElementNS(content.documentElement.namespaceURI,'Override');part.setAttribute('PartName','/xl/worksheets/calendario.xml');part.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');content.documentElement.append(part);
+    setCell(sheet,'A45',selected.length ? 'Consultar abas Ocorrências e Calendário e abonos.' : 'Consultar aba Calendário e abonos: feriados, dispensas e saldos.');
   }
   for (const path of ["xl/calcChain.xml", "xl/sharedStrings.xml"]) zip.remove(path);
   for (const rel of Array.from(rels.documentElement.children)) if (/\/(calcChain|sharedStrings)$/.test(rel.getAttribute("Type") ?? "")) rel.remove();
