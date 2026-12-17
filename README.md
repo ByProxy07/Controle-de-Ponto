@@ -32,9 +32,9 @@ Leia primeiro **INSTALACAO.md**. A aplicação agora depende da migração de se
 
 ## Desenvolvimento
 
-### Jornada vigente desde 01/12/2026
+### Jornada vigente desde 16/12/2026
 
-Todos os perfis, incluindo motoristas, usam carga prevista de 42 horas semanais: 504 minutos (8h24) de segunda a sexta. A regra é aplicada por data, inclusive sobre configurações individuais anteriores; dias até 30/11/2026 mantêm a regra histórica. Marcações e horas efetivamente trabalhadas não são reescritas. Feriados, dispensas, abonos e início do controle continuam considerados no saldo. Telas e Excel compartilham o mesmo cálculo, sem necessidade de nova migração SQL.
+Todos os perfis, incluindo motoristas, usam carga prevista de 42 horas semanais: 504 minutos (8h24) de segunda a sexta. A regra é aplicada por data, inclusive sobre configurações individuais anteriores; dias até 15/12/2026 mantêm a regra histórica. Marcações e horas efetivamente trabalhadas não são reescritas. Feriados, dispensas, abonos e início do controle continuam considerados no saldo. Telas e Excel compartilham o mesmo cálculo, sem necessidade de nova migração SQL.
 
 O relógio digital exibe segundos no horário de Brasília com base no dispositivo; o registro de ponto continua usando o horário do servidor. O indicador de rede reflete a conexão do navegador, não a disponibilidade do Supabase.
 

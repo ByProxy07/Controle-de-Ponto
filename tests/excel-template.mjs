@@ -41,8 +41,9 @@ try {
     const xml = await zip.file('xl/worksheets/sheet2.xml').async('string');
     if(month==='2026-12') {
       const calendar=await zip.file('xl/worksheets/calendario.xml').async('string');
-      assert.match(cell(calendar,'C2'),/8h24m/);
-      assert.match(cell(calendar,'E2'),/-8h24m/);
+      assert.match(cell(calendar,'C16'),/8h48m/);
+      assert.match(cell(calendar,'C17'),/8h24m/);
+      assert.match(cell(calendar,'E17'),/-8h24m/);
       assert.match(cell(calendar,'C7'),/0h00m/);
     }
     assert.match(cell(xml,'C7'),/Moisés de Couto Almeida/);

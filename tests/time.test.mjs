@@ -156,26 +156,30 @@ test('SETRE: almoço 1h30 seg/sex e 1h ter/qua/qui resulta em 44 horas; motorist
  assert.equal(summary([], [rule()],p).find(d=>d.date===day).expectedMinutes,0);
 });
 
-test('42h para equipe e motoristas desde dezembro; novembro mantém regra histórica',()=>{
+test('42h para equipe e motoristas desde 16/12; dias anteriores mantêm regra histórica',()=>{
  for(const account_kind of ['team','driver']) {
   const p={...profile,id:'user',account_kind};
   assert.equal(u.scheduledMinutes('2026-11-30',p),account_kind==='team'?510:528);
-  assert.equal(u.scheduledMinutes('2026-12-01',p),504);
+  assert.equal(u.scheduledMinutes('2026-12-15',p),account_kind==='team'?540:528);
+  assert.equal(u.scheduledMinutes('2026-12-16',p),504);
   const days=summary([],[],p,'2026-12',new Date('2027-01-01T15:00Z'));
-  const week=days.filter(d=>d.date>='2026-12-07'&&d.date<='2026-12-13');
+  assert.equal(days[14].expectedMinutes,account_kind==='team'?540:528);
+  assert.equal(days[15].expectedMinutes,504);
+  const week=days.filter(d=>d.date>='2026-12-21'&&d.date<='2026-12-27');
   assert.deepEqual(week.map(d=>d.expectedMinutes),[504,504,504,504,504,0,0]);
   assert.equal(week.reduce((n,d)=>n+d.expectedMinutes,0),2520);
-  const actual=['08:00','12:00','13:00','17:24'].map((time,i)=>({id:String(i),user_id:'user',type:u.ORDER[i],timestamp:`2026-12-01T${time}:00-03:00`}));
-  const d=summary(actual,[],p,'2026-12',new Date('2027-01-01T15:00Z'))[0];
+  const actual=['08:00','12:00','13:00','17:24'].map((time,i)=>({id:String(i),user_id:'user',type:u.ORDER[i],timestamp:`2026-12-16T${time}:00-03:00`}));
+  const d=summary(actual,[],p,'2026-12',new Date('2027-01-01T15:00Z'))[15];
   assert.equal(d.workedMinutes,504);assert.equal(d.balanceMinutes,0);
  }
 });
 test('nova regra vale também para escalas personalizadas; feriados e futuro continuam sem déficit',()=>{
  const p={...profile,id:'user',work_schedule:{daily_target_minutes:360,work_days:[0,1,2,3,4,5,6],daily_target_by_weekday:{'2':600}}};
  assert.equal(u.scheduledMinutes('2026-11-24',p),600);
- assert.equal(u.scheduledMinutes('2026-12-01',p),504);
- assert.equal(u.scheduledMinutes('2026-12-06',p),0);
- const holiday=rule({start_date:'2026-12-01',end_date:'2026-12-01'});
- assert.equal(summary([], [holiday],p,'2026-12',new Date('2027-01-01T15:00Z'))[0].expectedMinutes,0);
- assert.equal(summary([], [],p,'2026-12',new Date('2026-12-01T15:00Z'))[1].expectedMinutes,0);
+ assert.equal(u.scheduledMinutes('2026-12-15',p),600);
+ assert.equal(u.scheduledMinutes('2026-12-16',p),504);
+ assert.equal(u.scheduledMinutes('2026-12-20',p),0);
+ const holiday=rule({start_date:'2026-12-16',end_date:'2026-12-16'});
+ assert.equal(summary([], [holiday],p,'2026-12',new Date('2027-01-01T15:00Z'))[15].expectedMinutes,0);
+ assert.equal(summary([], [],p,'2026-12',new Date('2026-12-16T15:00Z'))[16].expectedMinutes,0);
 });

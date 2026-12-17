@@ -2,7 +2,7 @@ import { calendarForDay, type CalendarRule } from "./workCalendar";
 import type { PunchType, TimeEntry, Profile } from "./types";
 export const TIME_ZONE = "America/Sao_Paulo";
 export const DAILY_TARGET_MINUTES = 528;
-export const SCHEDULE_42H_START = "2026-12-01";
+export const SCHEDULE_42H_START = "2026-12-16";
 export const SCHEDULE_42H_DAILY_MINUTES = 504;
 export function scheduledMinutes(date: string, profile?: Profile): number {
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
