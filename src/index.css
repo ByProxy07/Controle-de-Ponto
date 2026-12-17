@@ -3,6 +3,21 @@
 @tailwind utilities;
 
 .theme-toolbar { background: #0f172a; }
+.live-clock {
+  color: #e2e8f0;
+  background-color: #0f172a;
+  background-image: radial-gradient(ellipse at top right, #115e59, transparent 65%), linear-gradient(90deg, #ffffff05 1px, transparent 1px), linear-gradient(#ffffff05 1px, transparent 1px);
+  background-size: auto, 24px 24px, 24px 24px;
+  border: 1px solid #334155;
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 8px 24px #0f172a14;
+}
+.clock-connection, .clock-schedule { background: #022c2266; color: #a7f3d0; border: 1px solid #34d39940; }
+.journey-progress { width: min(100%, 28rem); height: 0.5rem; border: 0; border-radius: 999px; overflow: hidden; background: #cbd5e1; }
+.journey-progress::-webkit-progress-bar { background: #cbd5e1; }
+.journey-progress::-webkit-progress-value { background: #059669; border-radius: 999px; }
+.journey-progress::-moz-progress-bar { background: #059669; border-radius: 999px; }
 
 /* Screen-only theme keeps printed timesheets on a white background. */
 @media screen {

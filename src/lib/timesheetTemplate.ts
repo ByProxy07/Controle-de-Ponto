@@ -133,7 +133,7 @@ export async function buildTimesheet(template: ArrayBuffer, profile: Profile, en
     const rel = rels.createElementNS(REL, "Relationship"); rel.setAttribute("Id", "rIdOccurrences"); rel.setAttribute("Type", `${DOC_REL}/worksheet`); rel.setAttribute("Target", "worksheets/ocorrencias.xml"); rels.documentElement.append(rel);
     const part = content.createElementNS(content.documentElement.namespaceURI, "Override"); part.setAttribute("PartName", "/xl/worksheets/ocorrencias.xml"); part.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"); content.documentElement.append(part);
   }
-  if (calendar.length) {
+  if (calendar.length || month >= "2026-12") {
     const summary = summarizeMonth(entries.filter(e => e.user_id === profile.id), month, profile, new Date(`${today}T12:00:00-03:00`), calendar);
     const details = parse(`<worksheet xmlns="${NS}"><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="5" width="20" customWidth="1"/><col min="6" max="6" width="70" customWidth="1"/></cols><sheetData/></worksheet>`);
     ["Data", "Trabalhado", "Carga prevista", "Abono parcial", "Saldo previsto", "Calendário / situação"].forEach((v,i)=>setCell(details, `${"ABCDEF"[i]}1`,v));

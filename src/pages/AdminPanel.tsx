@@ -1,4 +1,5 @@
 import WorkCalendar from "@/components/WorkCalendar";
+import { LiveClock } from "@/components/LiveClock";
 import type { CalendarRule } from "@/lib/workCalendar";
 import PunchChangeRequests from "@/components/PunchChangeRequests";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -193,6 +194,7 @@ export default function AdminPanel() {
           Sair
         </Button>
       </header>
+      <LiveClock />
       <nav aria-label="Gestão da equipe" className="workspace-nav flex flex-wrap gap-2">
         {[
           ["reports", "Relatórios"],

@@ -1,9 +1,10 @@
 import WorkCalendar from "@/components/WorkCalendar";
+import { LiveClock } from "@/components/LiveClock";
 import type { CalendarRule } from "@/lib/workCalendar";
 import { createRequestId } from "@/lib/requestId";
 import PunchChangeRequests from "@/components/PunchChangeRequests";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Clock, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui";
 import TimeSheet from "@/components/TimeSheet";
@@ -168,6 +169,7 @@ export default function EmployeePanel() {
           Sair
         </Button>
       </header>
+      <LiveClock />
       {!online && (
         <p className="error" role="alert">
           Sem conexão. Nenhum ponto será confirmado até o servidor responder.
@@ -209,11 +211,10 @@ export default function EmployeePanel() {
       {tab === "punch" && (
         <>
           <section className="panel text-center py-8">
-            <Clock className="mx-auto text-emerald-600 mb-3" size={32} />
-            <p>{formatDate(now)}</p>
-            <p className="text-5xl font-bold tabular-nums my-3">
-              {formatTime(now)}
-            </p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">Jornada de hoje</p>
+            <p className="text-3xl font-bold my-3">{next ? "Registre sua próxima marcação" : "Jornada registrada"}</p>
+            <progress className="journey-progress mb-3" max={4} value={new Set(todayRows.map(entry => entry.type)).size} aria-label="Marcações registradas hoje" />
+            <p className="text-sm text-slate-500 mb-3">{new Set(todayRows.map(entry => entry.type)).size} de 4 marcações registradas</p>
             <p className="text-slate-500 mb-5">
               Progresso estimado de hoje:{" "}
               {formatDuration(calculateWorkedMinutes(todayRows, true, now))}

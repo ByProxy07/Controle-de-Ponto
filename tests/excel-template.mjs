@@ -26,6 +26,7 @@ try {
     const outputs = {};
     for (const m of ['2026-09','2026-10','2026-02','2028-02']) outputs[m] = await encode(await buildTimesheet(source,p,entries,m,occurrences,'2026-09-25', [{id:'r',user_id:null,start_date:'2026-09-07',end_date:'2026-09-07',kind:'holiday',title:'Independência do Brasil',minutes:0,source:'',cancelled_at:null}]));
     let duplicate = false;
+    outputs['2026-12'] = await encode(await buildTimesheet(source,p,[],'2026-12',[],'2026-12-31',[]));
     try {await buildTimesheet(source,p,[entries[0],entries[0]],'2026-09',[]);} catch(e) {duplicate = /duplicadas/.test(e.message);}
     let invalid = false;
     try {await buildTimesheet(source,p,[],'2026-13',[]);} catch(e) {invalid = /válido/.test(e.message);}
@@ -38,6 +39,12 @@ try {
   for (const [month,data] of Object.entries(results.outputs)) {
     const bytes = Buffer.from(data,'base64'), zip = await JSZip.loadAsync(bytes);
     const xml = await zip.file('xl/worksheets/sheet2.xml').async('string');
+    if(month==='2026-12') {
+      const calendar=await zip.file('xl/worksheets/calendario.xml').async('string');
+      assert.match(cell(calendar,'C2'),/8h24m/);
+      assert.match(cell(calendar,'E2'),/-8h24m/);
+      assert.match(cell(calendar,'C7'),/0h00m/);
+    }
     assert.match(cell(xml,'C7'),/Moisés de Couto Almeida/);
     assert.match(cell(xml,'C6'),/Analista de redes/);
     for(const tag of ['cols','mergeCells','pageMargins','pageSetup']) assert.equal(xml.match(new RegExp(`<${tag}\\b[\\s\\S]*?(?:</${tag}>|/>)`))?.[0],xmlOriginal.match(new RegExp(`<${tag}\\b[\\s\\S]*?(?:</${tag}>|/>)`))?.[0]);

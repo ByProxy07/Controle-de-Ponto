@@ -133,7 +133,7 @@ test('abono parcial é limitado à falta e sobreposição não soma créditos',(
 test('dispensa por intervalo atravessa mês e ano; individual não afeta outro usuário',()=>{
  const r=rule({kind:'off',user_id:'user',start_date:'2026-12-28',end_date:'2027-01-03'});
  assert.equal(summary([], [r],{...profile,id:'user'},'2027-01',new Date('2027-02-01T15:00Z'))[0].expectedMinutes,0);
- assert.equal(summary([], [r],{...profile,id:'other'},'2027-01',new Date('2027-02-01T15:00Z'))[0].expectedMinutes,528);
+ assert.equal(summary([], [r],{...profile,id:'other'},'2027-01',new Date('2027-02-01T15:00Z'))[0].expectedMinutes,504);
 });
 test('cancelamento restaura previsão; informação e compensação não abonam',()=>{
  for(const r of [rule({cancelled_at:'2026-09-11'}),rule({kind:'notice'}),rule({kind:'compensation'})]) assert.equal(summary([], [r]).find(d=>d.date===day).balanceMinutes,-528);
@@ -154,4 +154,28 @@ test('SETRE: almoço 1h30 seg/sex e 1h ter/qua/qui resulta em 44 horas; motorist
  const actual=['08:00','12:00','13:30','18:00'].map((t,i)=>({id:String(i),user_id:'user',type:u.ORDER[i],timestamp:`2026-09-07T${t}:00-03:00`}));
  assert.equal(summary(actual,[],p).find(d=>d.date==='2026-09-07').balanceMinutes,0);
  assert.equal(summary([], [rule()],p).find(d=>d.date===day).expectedMinutes,0);
+});
+
+test('42h para equipe e motoristas desde dezembro; novembro mantém regra histórica',()=>{
+ for(const account_kind of ['team','driver']) {
+  const p={...profile,id:'user',account_kind};
+  assert.equal(u.scheduledMinutes('2026-11-30',p),account_kind==='team'?510:528);
+  assert.equal(u.scheduledMinutes('2026-12-01',p),504);
+  const days=summary([],[],p,'2026-12',new Date('2027-01-01T15:00Z'));
+  const week=days.filter(d=>d.date>='2026-12-07'&&d.date<='2026-12-13');
+  assert.deepEqual(week.map(d=>d.expectedMinutes),[504,504,504,504,504,0,0]);
+  assert.equal(week.reduce((n,d)=>n+d.expectedMinutes,0),2520);
+  const actual=['08:00','12:00','13:00','17:24'].map((time,i)=>({id:String(i),user_id:'user',type:u.ORDER[i],timestamp:`2026-12-01T${time}:00-03:00`}));
+  const d=summary(actual,[],p,'2026-12',new Date('2027-01-01T15:00Z'))[0];
+  assert.equal(d.workedMinutes,504);assert.equal(d.balanceMinutes,0);
+ }
+});
+test('nova regra vale também para escalas personalizadas; feriados e futuro continuam sem déficit',()=>{
+ const p={...profile,id:'user',work_schedule:{daily_target_minutes:360,work_days:[0,1,2,3,4,5,6],daily_target_by_weekday:{'2':600}}};
+ assert.equal(u.scheduledMinutes('2026-11-24',p),600);
+ assert.equal(u.scheduledMinutes('2026-12-01',p),504);
+ assert.equal(u.scheduledMinutes('2026-12-06',p),0);
+ const holiday=rule({start_date:'2026-12-01',end_date:'2026-12-01'});
+ assert.equal(summary([], [holiday],p,'2026-12',new Date('2027-01-01T15:00Z'))[0].expectedMinutes,0);
+ assert.equal(summary([], [],p,'2026-12',new Date('2026-12-01T15:00Z'))[1].expectedMinutes,0);
 });

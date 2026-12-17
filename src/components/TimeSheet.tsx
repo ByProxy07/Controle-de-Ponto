@@ -35,7 +35,7 @@ export default function TimeSheet({
         incompletos e o dia atual em andamento aguardam fechamento.
         Justificativas aprovadas não abonam horas automaticamente.
       </p>
-      {profile.account_kind === "team" && profile.work_schedule?.daily_target_minutes === 528 && !profile.work_schedule?.daily_target_by_weekday && <p className="text-sm">Carga SETRE: segunda e sexta 8h30; terça a quinta 9h. Almoço previsto de 1h30 / 1h; horas trabalhadas calculadas pelas marcações reais.</p>}
+      {month >= "2026-12" ? <p className="text-sm">Carga prevista: 42 horas semanais · 8h24 de segunda a sexta, desde 01/12/2026. Horas trabalhadas calculadas pelas marcações reais, descontando os intervalos registrados.</p> : profile.account_kind === "team" && profile.work_schedule?.daily_target_minutes === 528 && !profile.work_schedule?.daily_target_by_weekday && <p className="text-sm">Carga anterior a dezembro/2026: segunda e sexta 8h30; terça a quinta 9h. Horas trabalhadas calculadas pelas marcações reais.</p>}
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>

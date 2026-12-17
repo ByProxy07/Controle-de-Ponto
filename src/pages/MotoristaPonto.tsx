@@ -1,4 +1,5 @@
 import { createRequestId } from "@/lib/requestId";
+import { LiveClock } from "@/components/LiveClock";
 import PunchChangeRequests from "@/components/PunchChangeRequests";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Truck, CheckCircle2, Eye, EyeOff, LogOut } from "lucide-react";
@@ -305,9 +306,7 @@ export function MotoristaPonto() {
     ) : (
       <>
         <h2 className="text-2xl font-bold">Olá, {profile.name}.</h2>
-        <p className="mt-2">
-          {formatDate(now)} · {formatTime(now)}
-        </p>
+        <div className="mt-4"><LiveClock /></div>
         <p className="my-5">Confira seu nome e toque no botão abaixo.</p>
         {loadError && (
           <p role="alert" className="error">

@@ -174,6 +174,11 @@ try {
   );
   await page.reload();
   await page.getByRole("button", { name: "Meu ponto", exact: true }).waitFor();
+  await page.getByRole('timer').waitFor();
+  const clockStart = await page.getByRole('timer').innerText();
+  assert.match(clockStart, /^\d{2}:\d{2}:\d{2}$/);
+  await page.waitForFunction(previous => document.querySelector('[role="timer"]')?.textContent !== previous, clockStart);
+  await page.getByText('Seg–sex · 8h24 por dia', {exact:true}).waitFor();
   await page.getByRole("button", { name: "Meu ponto", exact: true }).click();
   await page
     .getByRole("button", { name: "Entrada Manhã", exact: true })
