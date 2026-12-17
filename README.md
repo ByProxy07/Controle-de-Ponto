@@ -40,6 +40,8 @@ O relógio digital exibe segundos no horário de Brasília com base no dispositi
 
 ### Acesso às marcações e relatórios
 
+**Liberação temporária na Vercel:** o `buildCommand` em `vercel.json` define `VITE_EMPLOYEE_EXPORT=true`. Nessa versão, colaboradores e motoristas ativos podem baixar somente a própria planilha. O Excel pode ser editado fora do sistema; não existe importação automática nem liberação de edição direta dos pontos. Para encerrar a liberação, remova esse `buildCommand` (ou defina a variável como `false`) e publique novamente. Compilações locais comuns continuam com a exportação restrita aos coordenadores. A instalação atual da intranet não é alterada pelo deploy da Vercel.
+
 - Colaboradores e motoristas registram e consultam os próprios pontos e solicitam correções ou inclusão de marcações esquecidas. Os pedidos só alteram os registros após aprovação do coordenador.
 - A tela do colaborador usa “Minhas marcações”, sem planilha, exportação Excel ou botões de impressão/PDF. Coordenadores ativos mantêm os relatórios e as exportações.
 - O fluxo de exportação consulta `is_admin()` no Supabase antes de gerar o arquivo. As políticas RLS e as funções do banco controlam a leitura dos registros, a edição e a aprovação; permissões não são concedidas pelo cargo informado no cadastro.

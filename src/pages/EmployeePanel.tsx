@@ -23,6 +23,7 @@ import {
 import { PUNCH_TYPES, type TimeEntry, type Occurrence } from "@/lib/types";
 import { getCurrentPosition } from "@/lib/geolocation";
 import { exportReport } from "@/lib/excelExport";
+import { employeeExportEnabled } from "@/lib/features";
 
 export default function EmployeePanel() {
   const { profile, signOut } = useAuth();
@@ -144,7 +145,7 @@ export default function EmployeePanel() {
   }
 
   async function exportData() {
-    if (!profile?.active || profile.role !== "admin") return;
+    if (!profile?.active || (profile.role !== "admin" && !employeeExportEnabled)) return;
     setBusy(true);
     try {
       await exportReport([profile], entries, month, occurrences, calendar);
@@ -281,19 +282,20 @@ export default function EmployeePanel() {
                 }}
               />
             </label>
-            {profile.role === "admin" && <>
+            {(profile.role === "admin" || employeeExportEnabled) &&
             <Button disabled={busy || loading || !!error} onClick={exportData}>
-              Exportar Excel
-            </Button>
+              {busy ? "Preparando planilha…" : "Exportar Excel"}
+            </Button>}
+            {profile.role === "admin" &&
             <Button
               variant="outline"
               disabled={loading || !!error}
               onClick={() => window.print()}
             >
               Imprimir / PDF
-            </Button>
-            </>}
+            </Button>}
           </div>
+          {employeeExportEnabled && profile.role !== "admin" && <p className="notice">Download temporariamente liberado. Você pode editar o arquivo no Excel. Para alterar os pontos no sistema, envie um pedido em “Ajustar / ponto esquecido”; o arquivo editado não é importado automaticamente.</p>}
           {!loading && !error && (
             <>
             <WorkCalendar rules={calendar} month={month} onRefresh={load} />

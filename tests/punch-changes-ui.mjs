@@ -2,6 +2,8 @@
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+const temporaryExport = process.env.VITE_EMPLOYEE_EXPORT === 'true';
 const port = 4175;
 const server = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
   stdio:'ignore',env:{...process.env,VITE_SUPABASE_URL:'https://clock-test.supabase.co',VITE_SUPABASE_ANON_KEY:'sb_publishable_test_only'}
@@ -26,6 +28,7 @@ async function pageFor(user,mobile=false){
   if(u.pathname.startsWith('/rest/v1/rpc/')){
    const name=u.pathname.split('/').at(-1),args=route.request().postDataJSON();
    if(name==='is_admin') return done(user.role==='admin' && user.active);
+   if(name==='is_active') return done(user.active);
    calls.push({name,args,user:user.id});
    if(name==='clock_request_change'){
     if(failSend){failSend=false;return done({message:'Falha simulada: tente novamente'},503);}
@@ -66,13 +69,29 @@ try{
  browser=await chromium.launch({headless:true,...(process.env.CLOCK_TEST_BROWSER?{executablePath:process.env.CLOCK_TEST_BROWSER}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
  const emp=await pageFor(users[1]);
  await emp.getByRole('button',{name:'Minhas marcações',exact:true}).click();
- assert.equal(await emp.getByRole('button',{name:/Exportar|Imprimir|Espelho mensal|Coordenador/}).count(),0);
+ assert.equal(await emp.getByRole('button',{name:/Imprimir|Espelho mensal|Coordenador/}).count(),0);
+ assert.equal(await emp.getByRole('button',{name:'Exportar Excel',exact:true}).count(),temporaryExport ? 1 : 0);
  const denied = await emp.evaluate(async () => {
    const {exportReport} = await import('/src/lib/excelExport.ts');
    try { await exportReport([{id:'fake',role:'admin',active:true}], [], '2026-01', []); return ''; }
    catch (error) { return error.message; }
  });
- assert.match(denied, /Somente coordenadores ativos/);
+ assert.match(denied, temporaryExport ? /somente sua própria planilha/ : /Somente coordenadores ativos/);
+ if (temporaryExport) {
+   const downloaded = emp.waitForEvent('download');
+   await emp.getByRole('button',{name:'Exportar Excel',exact:true}).click();
+   const workbook = new ExcelJS.Workbook();
+   await workbook.xlsx.readFile(await (await downloaded).path());
+   assert.equal(workbook.getWorksheet('FOLHA DE PONTO').getCell('C7').value,users[1].name);
+   assert.equal(workbook.getWorksheet('FOLHA DE PONTO').sheetProtection, undefined);
+   users[1].active=false;
+   const inactive = await emp.evaluate(async (id) => {
+     const {exportReport}=await import('/src/lib/excelExport.ts');
+     try { await exportReport([{id}],[],'2026-12',[]);return ''; } catch(e) {return e.message;}
+   },users[1].id);
+   assert.match(inactive,/conta ativa/);
+   users[1].active=true;
+ }
  await emp.getByRole('button',{name:'Ajustar / ponto esquecido',exact:true}).click();
  await emp.getByLabel('Data da marcação').fill('2026-01-05');
  await emp.getByLabel('Marcação que deseja corrigir').selectOption(entries[1].id);
@@ -152,7 +171,13 @@ try{
  await driver.getByRole('button',{name:'Enviar solicitação'}).click();
  await driver.getByText('Pedido enviado para aprovação do coordenador.').waitFor();
  await driver.screenshot({path:'driver-change.png',fullPage:true});
- assert.equal(await driver.getByRole('button',{name:/Exportar|Imprimir|Espelho mensal/}).count(),0);
+ assert.equal(await driver.getByRole('button',{name:/Imprimir|Espelho mensal/}).count(),0);
+ assert.equal(await driver.getByRole('button',{name:'Exportar Excel',exact:true}).count(),temporaryExport ? 1 : 0);
+ if (temporaryExport) {
+   const downloaded=driver.waitForEvent('download');
+   await driver.getByRole('button',{name:'Exportar Excel',exact:true}).click();
+   assert.match((await downloaded).suggestedFilename(), /Motorista-Teste/);
+ }
  assert.equal(await driver.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
  await admin.getByRole('button',{name:'Pedidos de ponto',exact:true}).click();
  const darticle=admin.locator('article').filter({hasText:'Conferir horário do motorista.'});

@@ -1,4 +1,5 @@
 {
+  "buildCommand": "VITE_EMPLOYEE_EXPORT=true npm run build",
   "rewrites": [
     {
       "source": "/(.*)",

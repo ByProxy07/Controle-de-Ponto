@@ -1,5 +1,6 @@
 import { createRequestId } from "@/lib/requestId";
 import { LiveClock } from "@/components/LiveClock";
+import { OwnTimesheetDownload } from "@/components/OwnTimesheetDownload";
 import PunchChangeRequests from "@/components/PunchChangeRequests";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Truck, CheckCircle2, Eye, EyeOff, LogOut } from "lucide-react";
@@ -363,6 +364,7 @@ export function MotoristaPonto() {
           <summary className="driver-secondary cursor-pointer">Ajustar horário / ponto esquecido</summary>
           <div className="mt-4"><PunchChangeRequests profile={profile} onRefresh={load} /></div>
         </details>
+        <OwnTimesheetDownload profile={profile} />
         <button className="driver-secondary" disabled={busy} onClick={logout}>
           <LogOut aria-hidden="true" size={24} />
           Sair da minha conta
