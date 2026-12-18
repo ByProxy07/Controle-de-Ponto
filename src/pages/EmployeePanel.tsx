@@ -170,7 +170,6 @@ export default function EmployeePanel() {
           Sair
         </Button>
       </header>
-      <LiveClock />
       {!online && (
         <p className="error" role="alert">
           Sem conexão. Nenhum ponto será confirmado até o servidor responder.
@@ -211,17 +210,19 @@ export default function EmployeePanel() {
       {loading && <p role="status">Atualizando registros…</p>}
       {tab === "punch" && (
         <>
-          <section className="panel text-center py-8">
-            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">Jornada de hoje</p>
-            <p className="text-3xl font-bold my-3">{next ? "Registre sua próxima marcação" : "Jornada registrada"}</p>
+          <LiveClock>
+          <div className="text-center">
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Jornada de hoje</p>
+            <h2 className="text-xl sm:text-2xl font-bold my-3">{next ? "Registre sua próxima marcação" : "Jornada registrada"}</h2>
             <progress className="journey-progress mb-3" max={4} value={new Set(todayRows.map(entry => entry.type)).size} aria-label="Marcações registradas hoje" />
-            <p className="text-sm text-slate-500 mb-3">{new Set(todayRows.map(entry => entry.type)).size} de 4 marcações registradas</p>
-            <p className="text-slate-500 mb-5">
+            <p className="text-sm text-slate-300 mb-2">{new Set(todayRows.map(entry => entry.type)).size} de 4 marcações registradas</p>
+            <p className="text-slate-300 mb-5">
               Progresso estimado de hoje:{" "}
               {formatDuration(calculateWorkedMinutes(todayRows, true, now))}
             </p>
             <Button
               size="lg"
+              className="w-full sm:w-auto sm:min-w-64"
               disabled={!next || busy || loading || !online || !!error}
               onClick={punch}
             >
@@ -231,15 +232,11 @@ export default function EmployeePanel() {
                   ? PUNCH_TYPES.find((t) => t.type === next)?.label
                   : "Jornada registrada"}
             </Button>
-            <p className="mt-4 text-xs text-slate-500">
-              Horário definitivo fornecido pelo servidor. A localização é
-              capturada a cada registro.
-            </p>
-          </section>
-          <section className="grid sm:grid-cols-4 gap-3">
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6" aria-label="Marcações de hoje">
             {PUNCH_TYPES.map((t) => (
-              <div className="panel" key={t.type}>
-                <p className="text-sm text-slate-500">{t.label}</p>
+              <div className="rounded-xl border border-slate-600/60 bg-slate-900/40 p-3" key={t.type}>
+                <p className="text-xs text-slate-300">{t.label}</p>
                 <strong className="text-2xl">
                   {todayRows.find((e) => e.type === t.type)
                     ? formatTime(
@@ -249,7 +246,8 @@ export default function EmployeePanel() {
                 </strong>
               </div>
             ))}
-          </section>
+          </div>
+          </LiveClock>
           {receipt && (
             <section className="panel">
               <h2 className="font-bold">Confirmação do registro</h2>

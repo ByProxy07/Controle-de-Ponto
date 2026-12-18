@@ -24,6 +24,7 @@ dist-ssr
 .env.*
 !.env.example
 .vercel/
+.deploy/
 
 # Capturas geradas pelos testes de interface
 /visual-desktop.png

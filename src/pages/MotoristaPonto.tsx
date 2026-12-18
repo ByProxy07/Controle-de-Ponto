@@ -307,8 +307,8 @@ export function MotoristaPonto() {
     ) : (
       <>
         <h2 className="text-2xl font-bold">Olá, {profile.name}.</h2>
-        <div className="mt-4"><LiveClock /></div>
-        <p className="my-5">Confira seu nome e toque no botão abaixo.</p>
+        <div className="mt-4"><LiveClock>
+        <p className="mb-4">Confira seu nome e toque no botão abaixo.</p>
         {loadError && (
           <p role="alert" className="error">
             {loadError}
@@ -335,7 +335,7 @@ export function MotoristaPonto() {
             Tentar novamente
           </button>
         )}
-        <p className="text-base text-slate-600 mt-4">
+        <p className="text-base text-slate-300 mt-4">
           Se o celular pedir sua localização, toque em “Permitir”. Só considere
           registrado quando aparecer a confirmação verde.
         </p>
@@ -357,6 +357,7 @@ export function MotoristaPonto() {
             ))}
           </ol>
         </section>
+        </LiveClock></div>
         <p className="text-base my-4">
           Esqueceu de bater o ponto ou precisa corrigir um horário? Use a opção abaixo.
         </p>
